@@ -1,4 +1,5 @@
 import { zValidator } from '@hono/zod-validator';
+import { db } from '@server/db';
 import { logger } from '@server/logger';
 import { HttpStatusCode } from '@server/types/http';
 import { AppError } from '@server/utils/errors';
@@ -9,8 +10,13 @@ import { getMimeType } from 'hono/utils/mime';
 
 import { useUrlTokenAuth } from '../auth/auth.middleware';
 import { useIsConfigured } from '../config/config.middleware';
+import { getTorboxApiKey } from '../config/config.utils';
 import { ncoreService } from '../ncore/index';
+import { torboxService, torboxStore } from '../torbox/index';
+import { TORBOX_PLACEHOLDER_PATH } from '../torbox/torbox.constants';
+import { findTorboxFile, getClientIp } from '../torbox/torbox.utils';
 import { type TorrentDetails, type ParsedTorrentFileDetails } from '../torrent/index';
+import { insertUserTorrentFileRecord } from '../torrent/torrent.db.utils';
 import { getOrAddTorrent, getTorrentFileSizes } from '../torrent/torrent.utils';
 import {
   listStreamsParamsSchema,
@@ -85,6 +91,27 @@ export const streamRoutes = new Hono()
 
       const addonUrl = getCurrentRequestUrl(c.req.url, c.var.config);
 
+      const isTorbox = c.var.config.downloadTarget === 'torbox';
+      const cachedOnTorbox = new Set<string>();
+      if (isTorbox) {
+        const apiKey = getTorboxApiKey() ?? '';
+        // Private torrents may not be in TorBox's shared cache, so also check the account
+        const results = await Promise.allSettled([
+          torboxService.checkCached(
+            apiKey,
+            torrentDetails.map((torrent) => torrent.infoHash),
+          ),
+          torboxService.getFinishedHashes(apiKey),
+        ]);
+        for (const result of results) {
+          if (result.status === 'fulfilled') {
+            result.value.forEach((hash) => cachedOnTorbox.add(hash));
+          } else {
+            logger.warn('Failed to check TorBox availability', { error: result.reason });
+          }
+        }
+      }
+
       const streams = torrentDetails.map((torrent, i) =>
         convertTorrentToStream({
           torrent,
@@ -99,6 +126,9 @@ export const streamRoutes = new Hono()
           preferredLanguage: c.var.user.preferredLanguage,
           imdbId,
           type,
+          torbox: isTorbox
+            ? { isCached: cachedOnTorbox.has(torrent.infoHash.toLowerCase()) }
+            : undefined,
         }),
       );
 
@@ -122,6 +152,36 @@ export const streamRoutes = new Hono()
           'Content-Length': `${fileSize}`,
           'Content-Type': getMimeType(filePath) || 'application/octet-stream',
         });
+      }
+
+      if (c.var.config.downloadTarget === 'torbox') {
+        insertUserTorrentFileRecord(db, { userId: c.var.user.id, infoHash });
+        const torboxTorrent = await torboxStore.ensureTorrent({
+          infoHash,
+          torrentSourceId,
+        });
+        if (/^(failed|error)/i.test(torboxTorrent.downloadState)) {
+          throw new AppError(
+            `TorBox could not download "${torboxTorrent.name}": ${torboxTorrent.downloadState}`,
+            { statusCode: HttpStatusCode.BAD_GATEWAY },
+          );
+        }
+        if (!torboxTorrent.downloadFinished) {
+          logger.info(
+            `TorBox is still downloading "${torboxTorrent.name}" (${Math.round(torboxTorrent.progress * 100)}%, ${torboxTorrent.downloadState})`,
+          );
+          const addonUrl = getCurrentRequestUrl(c.req.url, c.var.config);
+          return c.redirect(`${addonUrl}${TORBOX_PLACEHOLDER_PATH}`, 302);
+        }
+        const torboxFile = findTorboxFile(torboxTorrent.files, filePath);
+        if (!torboxFile) {
+          throwFileNotFound({ infoHash, torrentName: torboxTorrent.name, filePath });
+        }
+        const downloadLink = await torboxService.getDownloadLink(
+          torboxStore.getApiKeyOrThrow(),
+          { torrentId: torboxTorrent.id, fileId: torboxFile.id, userIp: getClientIp(c) },
+        );
+        return c.redirect(downloadLink, 302);
       }
 
       const torrent = await getOrAddTorrent({

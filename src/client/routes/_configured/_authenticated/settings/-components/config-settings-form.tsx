@@ -29,6 +29,8 @@ export function ConfigSettingsForm({ config }: { config: Configuration }) {
         enabled: config.deleteAfterHitnrun,
         cron: config.deleteAfterHitnrunCron,
       },
+      downloadTarget: config.downloadTarget,
+      torboxApiKey: '',
     },
     onSubmit: async ({ value }) => {
       try {
@@ -66,7 +68,10 @@ export function ConfigSettingsForm({ config }: { config: Configuration }) {
             localIp: 'localIp',
             remoteUrl: 'remoteUrl',
             deleteAfterHitnrun: 'deleteAfterHitnrun',
+            downloadTarget: 'downloadTarget',
+            torboxApiKey: 'torboxApiKey',
           }}
+          hasTorboxApiKey={config.hasTorboxApiKey}
         />
         <form.SubmitButton buttonMode="update" className="w-fit">
           Save settings
