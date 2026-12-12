@@ -87,7 +87,7 @@ services:
       - target: 3443
         published: 3443
         protocol: tcp
-      - target: 42069
+      - target: 6881
         published: 42069
     restart: unless-stopped
     volumes:
