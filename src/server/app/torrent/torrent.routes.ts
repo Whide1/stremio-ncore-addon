@@ -1,16 +1,26 @@
 import { Hono } from 'hono';
 
 import { useCookieAuth } from '../auth';
+import { getConfig } from '../config/config.utils';
+import { torboxStore } from '../torbox/index';
 import { torrentStore } from './torrent.store';
+import type { TorrentSummaryWithViewers } from './torrent.types';
 
 export const torrentRoutes = new Hono()
   .basePath('/api')
   .get('/torrents', useCookieAuth('adminOnly'), async (c) => {
-    const torrents = await torrentStore.getStoreStats();
+    const torrents: TorrentSummaryWithViewers[] =
+      getConfig()?.downloadTarget === 'torbox'
+        ? await torboxStore.getStoreStats()
+        : await torrentStore.getStoreStats();
     return c.json(torrents);
   })
   .get('/torrents/unnecessary', useCookieAuth('adminOnly'), async (c) => {
-    const unnecessaryTorrents = await torrentStore.getUnnecessaryTorrents();
+    // TorBox torrents live on TorBox and are not managed by the addon's cleanup.
+    const unnecessaryTorrents =
+      getConfig()?.downloadTarget === 'torbox'
+        ? []
+        : await torrentStore.getUnnecessaryTorrents();
     return c.json(unnecessaryTorrents);
   })
   .delete('/torrents/unnecessary', useCookieAuth('adminOnly'), async (c) => {

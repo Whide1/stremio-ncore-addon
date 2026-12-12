@@ -3,7 +3,7 @@ import { apiClient } from '@client/integrations/api';
 import { QueryKeys } from '@client/integrations/tanstack-query/keys';
 import { handleHttpError } from '@client/utils/http';
 import { Button, Card, Chip, Label, ProgressBar, toast } from '@heroui/react';
-import { formatBytes, type Torrent } from '@server/exports';
+import { formatBytes, type TorrentSummary } from '@server/exports';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
@@ -13,7 +13,7 @@ export function TorrentCard({
   torrent,
   isUnnecessary = false,
 }: {
-  torrent: Torrent;
+  torrent: TorrentSummary;
   isUnnecessary?: boolean;
 }) {
   const labelId = `torrent-progress-${torrent.infoHash}`;
@@ -49,6 +49,7 @@ export function TorrentCard({
     }
   };
 
+  const isTorbox = torrent.source === 'torbox';
   const downloadedLabelId = `downloaded-label-${torrent.infoHash}`;
 
   const card = (
@@ -91,14 +92,20 @@ export function TorrentCard({
               Unnecessary
             </Chip>
           )}
-          <Button
-            size="sm"
-            variant="danger-soft"
-            onPress={handleDelete}
-            isPending={isPending}
-          >
-            Delete
-          </Button>
+          {isTorbox ? (
+            <Chip size="sm" variant="soft">
+              TorBox
+            </Chip>
+          ) : (
+            <Button
+              size="sm"
+              variant="danger-soft"
+              onPress={handleDelete}
+              isPending={isPending}
+            >
+              Delete
+            </Button>
+          )}
         </div>
       </div>
 

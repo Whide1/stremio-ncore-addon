@@ -198,6 +198,21 @@ export class TorboxService {
     return match ? mapTorrent(match) : null;
   }
 
+  public async listTorrents(apiKey: string): Promise<TorboxTorrent[]> {
+    const { body } = await this.request<TorboxApiTorrent[] | null>(
+      apiKey,
+      '/v1/api/torrents/mylist',
+      { query: { bypass_cache: 'true' } },
+    );
+    if (this.isItemNotFound(body)) {
+      return [];
+    }
+    if (!body.success) {
+      this.throwTorboxError('list torrents', body);
+    }
+    return (body.data ?? []).map(mapTorrent);
+  }
+
   public async getFinishedHashes(apiKey: string): Promise<Set<string>> {
     const { body } = await this.request<TorboxApiTorrent[] | null>(
       apiKey,

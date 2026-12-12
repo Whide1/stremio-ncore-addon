@@ -1,8 +1,14 @@
 import { Text } from '@client/components/text';
 import { Label, ProgressBar } from '@heroui/react';
-import type { Torrent, TorrentFile } from '@server/exports';
+import type { TorrentFileSummary, TorrentSummary } from '@server/exports';
 
-export function TorrentFile({ torrent, file }: { torrent: Torrent; file: TorrentFile }) {
+export function TorrentFile({
+  torrent,
+  file,
+}: {
+  torrent: TorrentSummary;
+  file: TorrentFileSummary;
+}) {
   const labelId = `torrent-file-${torrent.infoHash}-${file.path}`;
 
   return (

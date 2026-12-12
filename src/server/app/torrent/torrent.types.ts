@@ -106,6 +106,14 @@ export interface Torrent {
   files: TorrentFile[];
 }
 
+/** The JSON-serializable shape of a torrent, as returned by the API. */
+export type TorrentFileSummary = Omit<TorrentFile, 'getStream'>;
+export type TorrentSummary = Omit<Torrent, 'files'> & {
+  files: TorrentFileSummary[];
+  /** Where the torrent lives. Defaults to the addon's own client when omitted. */
+  source?: 'local' | 'torbox';
+};
+
 export interface TorrentViewer {
   userId: number;
   username: string;
@@ -116,6 +124,8 @@ export interface TorrentViewer {
 export interface TorrentWithViewers extends Torrent {
   viewers: TorrentViewer[];
 }
+
+export type TorrentSummaryWithViewers = TorrentSummary & { viewers: TorrentViewer[] };
 
 export type UnnecessaryTorrent = Pick<Torrent, 'infoHash' | 'name'>;
 

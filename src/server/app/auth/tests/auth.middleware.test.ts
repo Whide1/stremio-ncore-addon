@@ -1,7 +1,6 @@
 import { UserRole, Language, Resolution } from '@server/app/user/user.types';
 import { HttpStatusCode } from '@server/types/http';
 import { Hono } from 'hono';
-import mockFs from 'mock-fs';
 import type { MockInstance } from 'vitest';
 
 import * as UserUtils from '../../user/user.utils';
@@ -19,14 +18,7 @@ vi.mock('@server/env', () => ({
 }));
 
 describe('Auth Middlewares', () => {
-  beforeEach(() => {
-    mockFs({
-      '/addon-dir': mockFs.directory(),
-    });
-  });
-
   afterEach(() => {
-    mockFs.restore();
     vi.restoreAllMocks();
   });
   describe('useCookieAuth', () => {

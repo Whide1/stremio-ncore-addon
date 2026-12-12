@@ -73,7 +73,9 @@ function RouteComponent() {
         <Text as="p">
           Last updated at: {new Date(query.dataUpdatedAt).toLocaleTimeString()}
         </Text>
-        <DeleteUnnecessaryTorrents isDisabled={torrents.length === 0} />
+        <DeleteUnnecessaryTorrents
+          isDisabled={torrents.every((torrent) => torrent.source === 'torbox')}
+        />
       </div>
       {torrents.length === 0 ? (
         <Text as="p">No torrents found.</Text>

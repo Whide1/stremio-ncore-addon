@@ -1,4 +1,4 @@
-FROM node:24-trixie-slim AS base
+FROM node:26-trixie-slim AS base
 WORKDIR /app
 
 COPY package.json pnpm-lock.yaml .npmrc pnpm-workspace.yaml ./
@@ -20,7 +20,8 @@ RUN pnpm build
 
 RUN pnpm prune --prod
 
-FROM base AS production
+FROM gcr.io/distroless/nodejs26-debian13 AS production
+WORKDIR /app
 
 COPY --from=build /app/dist .
 COPY --from=build /app/node_modules ./node_modules
@@ -29,4 +30,5 @@ ENV NODE_ENV="production"
 ENV ADDON_DIR="/addon"
 EXPOSE 3000 3443 6881
 
-CMD ["node", "--enable-source-maps", "./server.js"]
+# The distroless nodejs image already uses node as its entrypoint
+CMD ["--enable-source-maps", "./server.js"]
