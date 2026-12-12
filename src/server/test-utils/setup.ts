@@ -1,7 +1,6 @@
 import { createDbInstance } from '@server/db/client';
 import { loadEnv } from '@server/env';
 import { logger, logLevels } from '@server/logger';
-import mockFs from 'mock-fs';
 
 vi.mock('undici', async (importActual) => {
   // oxlint-disable-next-line typescript/consistent-type-imports
@@ -33,6 +32,5 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  mockFs.restore();
   vi.resetAllMocks();
 });

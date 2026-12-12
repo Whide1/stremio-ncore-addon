@@ -8,6 +8,7 @@ import { eq } from 'drizzle-orm';
 import { getTorboxApiKey } from '../config/config.utils';
 import type { NcoreService } from '../ncore/ncore.service';
 import { downloadAndParseTorrent } from '../torrent/torrent-file.utils';
+import type { TorrentSummaryWithViewers } from '../torrent/torrent.types';
 import type { TorboxService } from './torbox.service';
 import type { TorboxTorrent } from './torbox.types';
 
@@ -34,6 +35,44 @@ export class TorboxStore {
       });
     }
     return apiKey;
+  }
+
+  /**
+   * Lists the torrents the addon has added to TorBox, shaped like the local torrents
+   * so the Torrents page can display them.
+   */
+  public async getStoreStats(): Promise<TorrentSummaryWithViewers[]> {
+    const mappings = db.select().from(torboxTorrentsTable).all();
+    if (mappings.length === 0) {
+      return [];
+    }
+    const addedAtByHash = new Map(
+      mappings.map((m) => [m.infoHash.toLowerCase(), m.createdAt.getTime()]),
+    );
+    const torboxTorrents = await this.torboxService.listTorrents(this.getApiKeyOrThrow());
+    return torboxTorrents
+      .filter((torrent) => addedAtByHash.has(torrent.hash))
+      .sort((a, b) => addedAtByHash.get(b.hash)! - addedAtByHash.get(a.hash)!)
+      .map((torrent) => {
+        const size = torrent.files.reduce((total, file) => total + file.size, 0);
+        const fileProgress = torrent.downloadFinished ? 1 : torrent.progress;
+        return {
+          infoHash: torrent.hash,
+          name: torrent.name,
+          size,
+          progress: torrent.downloadFinished ? 1 : torrent.progress,
+          downloaded: Math.round(size * fileProgress),
+          path: '',
+          source: 'torbox' as const,
+          files: torrent.files.map((file) => ({
+            name: file.shortName,
+            path: file.name,
+            size: file.size,
+            progress: fileProgress,
+          })),
+          viewers: [],
+        };
+      });
   }
 
   public async ensureTorrent({

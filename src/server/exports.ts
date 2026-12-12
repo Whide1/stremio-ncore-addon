@@ -22,6 +22,8 @@ export type {
   DeleteUnnecessaryTorrentsResponse,
   Torrent,
   TorrentFile,
+  TorrentSummary,
+  TorrentFileSummary,
 } from './app/torrent';
 export { loginSchema, type LoginCredentials } from './schemas/login.schema';
 export { formatBytes } from './utils/bytes';

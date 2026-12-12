@@ -1,28 +1,37 @@
 import fs from 'fs';
-
-import mockFs from 'mock-fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
 
 import { ensureDirExists, getHighestCommonDir } from './files';
 
 describe('ensureDirExists', () => {
+  let tempDir: string;
+
+  beforeEach(() => {
+    tempDir = fs.mkdtempSync(join(tmpdir(), 'files-test-'));
+  });
+
+  afterEach(() => {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  });
+
   it('should not create directory if it already exists', () => {
-    mockFs({
-      '/existing/nested/dir': {},
-    });
+    const existingDir = join(tempDir, 'existing/nested/dir');
+    fs.mkdirSync(existingDir, { recursive: true });
     const mkdirSyncSpy = vi.spyOn(fs, 'mkdirSync');
-    ensureDirExists('/existing/nested/dir');
+
+    ensureDirExists(existingDir);
+
     expect(mkdirSyncSpy).not.toHaveBeenCalled();
-    mkdirSyncSpy.mockRestore();
-    mockFs.restore();
+    expect(fs.statSync(existingDir).isDirectory()).toBe(true);
   });
 
   it('should create directory if it does not exist', () => {
-    mockFs({});
-    const mkdirSyncSpy = vi.spyOn(fs, 'mkdirSync');
-    ensureDirExists('/new/nested/dir');
-    expect(mkdirSyncSpy).toHaveBeenCalledWith('/new/nested/dir', { recursive: true });
-    mkdirSyncSpy.mockRestore();
-    mockFs.restore();
+    const newDir = join(tempDir, 'new/nested/dir');
+
+    ensureDirExists(newDir);
+
+    expect(fs.statSync(newDir).isDirectory()).toBe(true);
   });
 });
 
