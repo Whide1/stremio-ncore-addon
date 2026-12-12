@@ -16,8 +16,12 @@ services:
       - target: 3443 # Port for HTTPS (if you handle HTTPS yourself, you don't need this exposed)
         published: 3443
         protocol: tcp
-      - target: 42069 # Port for torrent seeding
+      - target: 6881 # Torrent seeding (the container's TORRENT_PORT, default 6881)
+        published: 42069 # Host port to forward for seeding
+        protocol: tcp
+      - target: 6881
         published: 42069
+        protocol: udp
     volumes:
       - type: bind
         source: /media/share
@@ -67,7 +71,7 @@ The addon automatically listens on three ports:
 
 - an HTTP server (port defined by the `PORT` env var - default is 3000)
 - an HTTPS server (port defined by the `HTTPS_PORT` env var - default is 3443). If the incoming request is for `https://x-x-x-x.local-ip.medicmobile.org`, then the server provides the SSL certificate, which is fetched from `https://local-ip.medicmobile.org/keys` every hour.
-- the torrent server uses port 42069, don't forget to expose this to seed torrents.
+- the torrent server listens on the port defined by the `TORRENT_PORT` env var inside the container (default is 6881). Publish it (e.g. host port 42069 to container port 6881, TCP and UDP) to seed torrents.
 
 All of these ports spin up automatically, but it's up to you to expose them from the docker container.
 If you put the addon behind a reverse proxy, then You don't need to expose the `HTTPS_PORT`.

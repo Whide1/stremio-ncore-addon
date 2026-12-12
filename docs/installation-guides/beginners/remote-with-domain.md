@@ -119,7 +119,7 @@ services:
       - target: 3000
         published: 3000
         protocol: tcp
-      - target: 42069
+      - target: 6881
         published: 42069
     restart: unless-stopped
     volumes:
