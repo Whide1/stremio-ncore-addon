@@ -49,6 +49,13 @@ func NewCachedClient(ttl time.Duration) *http.Client {
 	return &http.Client{Transport: NewCache(http.DefaultTransport, ttl)}
 }
 
+// NewCachedClientIf is NewCachedClient whose cache stores a 2xx response
+// only when keep returns true (see NewCacheIf). The client has no timeout:
+// callers set a deadline on the request context.
+func NewCachedClientIf(ttl time.Duration, keep func(*http.Response, []byte) bool) *http.Client {
+	return &http.Client{Transport: NewCacheIf(http.DefaultTransport, ttl, keep)}
+}
+
 // Download fetches rawURL and parses it as a .torrent file. Errors and logs
 // name only scheme, host and path: nCore download URLs carry a passkey in
 // the query.
