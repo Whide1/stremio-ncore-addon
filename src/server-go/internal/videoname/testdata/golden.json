@@ -5394,5 +5394,49 @@
       ],
       "fullSeason": false
     }
+  },
+  {
+    "name": "[Group] Show Name - 12.5 [1080p]",
+    "resolution": "1080P",
+    "season": {
+      "seasons": [],
+      "episodeNumbers": [
+        12.5
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "[SubGroup] Show Name - 07.5 [720p][ABCD1234].mkv",
+    "resolution": "720P",
+    "season": {
+      "seasons": [],
+      "episodeNumbers": [
+        7.5
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show Name Episode 13.5 [SubGroup]",
+    "resolution": null,
+    "season": {
+      "seasons": [],
+      "episodeNumbers": [
+        13.5
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "[Group] Show Name - 12.5 - 13.5 [1080p]",
+    "resolution": "1080P",
+    "season": {
+      "seasons": [],
+      "episodeNumbers": [
+        12.5
+      ],
+      "fullSeason": false
+    }
   }
 ]

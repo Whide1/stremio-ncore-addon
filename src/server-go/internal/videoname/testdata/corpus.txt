@@ -445,3 +445,8 @@ Show Name 😀 S01E02 720p
 Show.Name.2.évad.S02E03.Ünnepi.különkiadás.720p
 www.example.com - Show.Name.S01E01.720p
 Show.Name.S01E01.720p[rarbg]
+# --- fractional (special) absolute episodes ---
+[Group] Show Name - 12.5 [1080p]
+[SubGroup] Show Name - 07.5 [720p][ABCD1234].mkv
+Show Name Episode 13.5 [SubGroup]
+[Group] Show Name - 12.5 - 13.5 [1080p]

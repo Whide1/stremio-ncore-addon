@@ -15,9 +15,11 @@ import (
 // seasons, episode numbers and full-season flag.
 
 // Season is the season information parsed from a release or file name.
+// EpisodeNumbers is float64 because JS returns fractional absolute episodes
+// for specials (e.g. 12.5); season numbers are always whole.
 type Season struct {
 	Seasons        []int
-	EpisodeNumbers []int
+	EpisodeNumbers []float64
 	FullSeason     bool
 }
 
@@ -31,7 +33,7 @@ var episodeNumberWords = []string{"zero", "one", "two", "three", "four", "five",
 // seasonResult holds the fields of the JS parse result that ParseSeason needs.
 type seasonResult struct {
 	seasonNumbers  []int
-	episodeNumbers []int
+	episodeNumbers []float64
 	fullSeason     bool
 	releaseTokens  string
 }
@@ -89,7 +91,7 @@ func toSeason(result *seasonResult) *Season {
 	}
 	episodes := result.episodeNumbers
 	if episodes == nil {
-		episodes = []int{}
+		episodes = []float64{}
 	}
 	return &Season{
 		Seasons:        seasons,
@@ -219,7 +221,7 @@ func applyEpisodeNumbers(result *seasonResult, m *regexp2.Match, simpleTitle str
 	if !ok {
 		return 0, false
 	}
-	result.episodeNumbers = episodes
+	result.episodeNumbers = toFloats(episodes)
 	nextIndex := lastTokenIndex
 	for _, capture := range captures {
 		nextIndex = max(indexOfEndAfter(simpleTitle, capture, nextIndex), nextIndex)
@@ -244,16 +246,15 @@ func applyAbsoluteEpisodeNumbers(result *seasonResult, m *regexp2.Match) (string
 		if len(captures) != 1 {
 			return "", false
 		}
-		// JS keeps the fractional special episode number (e.g. 12.5); Season
-		// holds ints, so it is truncated.
-		result.episodeNumbers = []int{int(first)}
+		// A fractional absolute episode (e.g. 12.5) is a special.
+		result.episodeNumbers = []float64{first}
 		return lastCapture, true
 	}
 	episodes, ok := expandIntegerRange(first, last)
 	if !ok {
 		return "", false
 	}
-	result.episodeNumbers = episodes
+	result.episodeNumbers = toFloats(episodes)
 	return lastCapture, true
 }
 
@@ -314,6 +315,14 @@ func expandIntegerRange(first, last float64) ([]int, bool) {
 		r = append(r, i)
 	}
 	return r, true
+}
+
+func toFloats(ints []int) []float64 {
+	r := make([]float64, len(ints))
+	for i, v := range ints {
+		r[i] = float64(v)
+	}
+	return r
 }
 
 func isInteger(f float64) bool {

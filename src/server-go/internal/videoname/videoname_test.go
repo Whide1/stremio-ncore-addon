@@ -9,9 +9,9 @@ import (
 )
 
 type goldenSeason struct {
-	Seasons        []int `json:"seasons"`
-	EpisodeNumbers []int `json:"episodeNumbers"`
-	FullSeason     bool  `json:"fullSeason"`
+	Seasons        []int     `json:"seasons"`
+	EpisodeNumbers []float64 `json:"episodeNumbers"`
+	FullSeason     bool      `json:"fullSeason"`
 }
 
 type goldenRecord struct {
