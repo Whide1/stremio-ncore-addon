@@ -700,3 +700,97 @@ func TestNewCachedClientCaches(t *testing.T) {
 		t.Fatalf("hits = %d, want 1", n)
 	}
 }
+
+func TestCacheIfKeepsOnlyWhenPredicateTrue(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		io.WriteString(w, r.URL.Query().Get("body"))
+	}))
+	defer srv.Close()
+	var seen []string
+	var mu sync.Mutex
+	keep := func(resp *http.Response, body []byte) bool {
+		mu.Lock()
+		seen = append(seen, string(body))
+		mu.Unlock()
+		return resp.StatusCode == 200 && string(body) == "good"
+	}
+	rt := NewCacheIf(newTestTransport(t), time.Minute, keep)
+
+	for i := 0; i < 2; i++ {
+		resp, err := get(t, rt, context.Background(), srv.URL+"/?body=bad")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := readAll(t, resp); got != "bad" {
+			t.Fatalf("body %d = %q, want the uncached body replayed", i, got)
+		}
+	}
+	if n := hits.Load(); n != 2 {
+		t.Fatalf("not kept: server hits = %d, want 2", n)
+	}
+
+	for i := 0; i < 2; i++ {
+		resp, err := get(t, rt, context.Background(), srv.URL+"/?body=good")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := readAll(t, resp); got != "good" {
+			t.Fatalf("body %d = %q", i, got)
+		}
+	}
+	if n := hits.Load(); n != 3 {
+		t.Fatalf("kept: server hits = %d, want 3", n)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(seen) != 3 {
+		t.Fatalf("predicate calls = %v, want 3 (not on cache hits)", seen)
+	}
+}
+
+func TestCacheIfNeverAsksForNon2xx(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		http.Error(w, "nope", http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+	rt := NewCacheIf(newTestTransport(t), time.Minute, func(*http.Response, []byte) bool {
+		t.Error("predicate called for a non-2xx response")
+		return true
+	})
+	for i := 0; i < 2; i++ {
+		resp, err := get(t, rt, context.Background(), srv.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		readAll(t, resp)
+	}
+	if n := hits.Load(); n != 2 {
+		t.Fatalf("server hits = %d, want 2", n)
+	}
+}
+
+func TestNewCachedClientIf(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		io.WriteString(w, r.URL.Path)
+	}))
+	defer srv.Close()
+	c := NewCachedClientIf(time.Minute, func(_ *http.Response, b []byte) bool { return string(b) == "/keep" })
+	for _, p := range []string{"/keep", "/keep", "/drop", "/drop"} {
+		resp, err := c.Get(srv.URL + p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := readAll(t, resp); got != p {
+			t.Fatalf("body = %q, want %q", got, p)
+		}
+	}
+	if n := hits.Load(); n != 3 {
+		t.Fatalf("hits = %d, want 3", n)
+	}
+}

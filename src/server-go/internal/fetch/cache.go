@@ -24,6 +24,7 @@ type cacheTransport struct {
 	next http.RoundTripper
 	ttl  time.Duration
 	now  func() time.Time
+	keep func(*http.Response, []byte) bool
 
 	mu      sync.Mutex
 	entries map[string]*cacheEntry
@@ -37,6 +38,19 @@ type cacheTransport struct {
 // this cache is in memory and stores every 2xx response for ttl.
 func NewCache(next http.RoundTripper, ttl time.Duration) http.RoundTripper {
 	return newCache(next, ttl, time.Now)
+}
+
+// NewCacheIf is NewCache that stores a 2xx response only when keep returns
+// true for it and its full body. keep is not called for non-2xx responses
+// or cache hits. A response that is not kept is still returned to the
+// caller, with its body replayed.
+//
+// It lets a caller refuse to cache pages that are 2xx but wrong, such as
+// nCore's logged-out or maintenance HTML.
+func NewCacheIf(next http.RoundTripper, ttl time.Duration, keep func(*http.Response, []byte) bool) http.RoundTripper {
+	c := newCache(next, ttl, time.Now)
+	c.keep = keep
+	return c
 }
 
 func newCache(next http.RoundTripper, ttl time.Duration, now func() time.Time) *cacheTransport {
@@ -68,6 +82,11 @@ func (c *cacheTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	resp.Body.Close()
 	if err != nil {
 		return nil, err
+	}
+	if c.keep != nil && !c.keep(resp, body) {
+		resp.Body = io.NopCloser(bytes.NewReader(body))
+		resp.ContentLength = int64(len(body))
+		return resp, nil
 	}
 	e = &cacheEntry{
 		status: resp.StatusCode,
