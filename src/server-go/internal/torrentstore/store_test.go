@@ -894,3 +894,145 @@ func TestFileSizesWithoutAdding(t *testing.T) {
 		t.Fatalf("sizes = %v", got)
 	}
 }
+
+// A GetOrAdd arriving while Delete is between Engine.Drop and removing the
+// files waits for the delete and then adds the torrent afresh; it never
+// re-adds the deleted row's torrent (a "zombie": in the engine, no row).
+func TestGetOrAddWaitsForDelete(t *testing.T) {
+	e := newEnv(t)
+	fx := firstMovie(t)
+	e.nc.add("1", fx.torrent)
+	ctx := context.Background()
+	if _, err := e.store.GetOrAdd(ctx, adminID, "tt1", media.Movie, "1", fx.infoHash); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(e.dir, fx.name)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	dropped, release := make(chan struct{}), make(chan struct{})
+	waiting := make(chan struct{}, 1)
+	e.store.afterDrop = func() {
+		close(dropped)
+		<-release
+	}
+	e.store.waitingForDelete = func() { waiting <- struct{}{} }
+
+	delErr := make(chan error, 1)
+	go func() { delErr <- e.store.Delete(ctx, fx.infoHash) }()
+	<-dropped
+	if _, ok := e.store.Engine.Get(fx.infoHash); ok {
+		t.Fatal("still in engine after Drop")
+	}
+
+	type result struct {
+		tor *torrentengine.Torrent
+		err error
+	}
+	addRes := make(chan result, 1)
+	go func() {
+		tor, err := e.store.GetOrAdd(ctx, aliceID, "tt1", media.Movie, "1", fx.infoHash)
+		addRes <- result{tor, err}
+	}()
+	select {
+	case <-waiting:
+	case <-time.After(5 * time.Second):
+		t.Fatal("GetOrAdd did not wait for the delete")
+	}
+	select {
+	case r := <-addRes:
+		t.Fatalf("GetOrAdd returned during delete: %v", r.err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	if d := e.nc.downloads.Load(); d != 1 {
+		t.Fatalf("downloads during delete = %d", d)
+	}
+	close(release)
+
+	if err := <-delErr; err != nil {
+		t.Fatal(err)
+	}
+	r := <-addRes
+	if r.err != nil {
+		t.Fatal(r.err)
+	}
+	// The add after the delete is a fresh one: new download, new row.
+	if d := e.nc.downloads.Load(); d != 2 {
+		t.Fatalf("downloads = %d, want a fresh download", d)
+	}
+	got, ok := e.store.Engine.Get(fx.infoHash)
+	if !ok || got != r.tor {
+		t.Fatal("re-added torrent not in engine")
+	}
+	if n := e.count(t, `SELECT count(*) FROM torrents WHERE info_hash = ?`, fx.infoHash); n != 1 {
+		t.Fatalf("rows = %d: engine and rows disagree", n)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatalf("old files survived: %v", err)
+	}
+}
+
+// Engine and rows agree after GetOrAdd racing Delete, however they interleave.
+func TestGetOrAddRacingDeleteLeavesNoZombie(t *testing.T) {
+	for range 10 {
+		e := newEnv(t)
+		fx := firstMovie(t)
+		e.nc.add("1", fx.torrent)
+		ctx := context.Background()
+		if _, err := e.store.GetOrAdd(ctx, adminID, "tt1", media.Movie, "1", fx.infoHash); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(e.dir, fx.name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		var wg sync.WaitGroup
+		stop := make(chan struct{})
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+				}
+				_, _ = e.store.GetOrAdd(ctx, aliceID, "tt1", media.Movie, "1", fx.infoHash)
+			}
+		}()
+		_ = e.store.Delete(ctx, fx.infoHash)
+		close(stop)
+		wg.Wait()
+		_, inEngine := e.store.Engine.Get(fx.infoHash)
+		rows := e.count(t, `SELECT count(*) FROM torrents WHERE info_hash = ?`, fx.infoHash)
+		if inEngine != (rows == 1) {
+			t.Fatalf("zombie: in engine %v, rows %d", inEngine, rows)
+		}
+	}
+}
+
+func TestDeleteUppercaseInfoHash(t *testing.T) {
+	e := newEnv(t)
+	fx := firstMovie(t)
+	e.nc.add("1", fx.torrent)
+	ctx := context.Background()
+	if _, err := e.store.GetOrAdd(ctx, adminID, "tt1", media.Movie, "1", fx.infoHash); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(e.dir, fx.name)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.store.Delete(ctx, strings.ToUpper(fx.infoHash)); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := e.store.Engine.Get(fx.infoHash); ok {
+		t.Fatal("still in engine")
+	}
+	if n := e.count(t, `SELECT count(*) FROM torrents`); n != 0 {
+		t.Fatalf("rows = %d", n)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatal("dir not removed")
+	}
+}

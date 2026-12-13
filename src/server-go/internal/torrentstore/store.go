@@ -53,14 +53,22 @@ type Store struct {
 	// Now defaults to time.Now.
 	Now func() time.Time
 
-	mu      sync.Mutex
-	pending map[string]*addCall // info hash -> add in progress
+	mu sync.Mutex
+	// pending holds the add or delete running for an info hash. At most one
+	// operation runs per hash: adds are shared by concurrent GetOrAdd calls,
+	// a delete excludes adds and other deletes.
+	pending map[string]*addCall
+
+	// Test seams, nil in production.
+	afterDrop        func() // Delete, between Engine.Drop and removing the files
+	waitingForDelete func() // GetOrAdd, before it waits for a Delete
 }
 
 type addCall struct {
-	done chan struct{}
-	t    *torrentengine.Torrent
-	err  error
+	done     chan struct{}
+	deleting bool // a Delete, not an add
+	t        *torrentengine.Torrent
+	err      error
 }
 
 func (s *Store) now() time.Time {
@@ -84,25 +92,52 @@ func (s *Store) GetOrAdd(ctx context.Context, userID int64, imdbID string, t med
 		return tor, nil
 	}
 
-	s.mu.Lock()
-	if s.pending == nil {
-		s.pending = map[string]*addCall{}
-	}
-	c, joined := s.pending[infoHash]
-	if !joined {
-		c = &addCall{done: make(chan struct{})}
-		s.pending[infoHash] = c
-		go func() {
-			actx, cancel := context.WithTimeout(context.WithoutCancel(ctx), addTimeout)
-			defer cancel()
-			c.t, c.err = s.add(actx, userID, imdbID, t, sourceID, infoHash)
-			s.mu.Lock()
-			delete(s.pending, infoHash)
+	var (
+		c      *addCall
+		joined bool
+	)
+	for {
+		s.mu.Lock()
+		if s.pending == nil {
+			s.pending = map[string]*addCall{}
+		}
+		c, joined = s.pending[infoHash]
+		if joined && c.deleting {
+			// Wait for the delete, then start over: the torrent is gone
+			// from the engine and the rows, so a fresh add follows.
 			s.mu.Unlock()
-			close(c.done)
-		}()
+			if s.waitingForDelete != nil {
+				s.waitingForDelete()
+			}
+			select {
+			case <-c.done:
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+			if tor, ok := s.Engine.Get(infoHash); ok {
+				if err := s.RecordView(ctx, userID, infoHash); err != nil {
+					return nil, err
+				}
+				return tor, nil
+			}
+			continue
+		}
+		if !joined {
+			c = &addCall{done: make(chan struct{})}
+			s.pending[infoHash] = c
+			go func() {
+				actx, cancel := context.WithTimeout(context.WithoutCancel(ctx), addTimeout)
+				defer cancel()
+				c.t, c.err = s.add(actx, userID, imdbID, t, sourceID, infoHash)
+				s.mu.Lock()
+				delete(s.pending, infoHash)
+				s.mu.Unlock()
+				close(c.done)
+			}()
+		}
+		s.mu.Unlock()
+		break
 	}
-	s.mu.Unlock()
 
 	select {
 	case <-c.done:
@@ -276,25 +311,43 @@ func (s *Store) SaveBitfield(infoHash string, bf torrentengine.Bitfield) {
 // file paths under DownloadsDir), drops it from the engine and deletes its
 // row. Views are kept, like TS.
 func (s *Store) Delete(ctx context.Context, infoHash string) error {
+	infoHash = strings.ToLower(infoHash)
 	if err := s.delete(ctx, infoHash); err != nil {
 		return httpx.Internal(`Failed to delete torrent: "`+infoHash+`"`, err)
 	}
 	return nil
 }
 
+// delete runs exclusively for its info hash: it waits for a running add or
+// delete, and GetOrAdd calls arriving meanwhile wait for it, so nothing can
+// re-add the torrent from its row while the files and the row go away.
 func (s *Store) delete(ctx context.Context, infoHash string) error {
-	// Let an add in progress finish first, so it cannot recreate what we
-	// delete.
-	s.mu.Lock()
-	c := s.pending[infoHash]
-	s.mu.Unlock()
-	if c != nil {
+	var c *addCall
+	for {
+		s.mu.Lock()
+		if s.pending == nil {
+			s.pending = map[string]*addCall{}
+		}
+		busy := s.pending[infoHash]
+		if busy == nil {
+			c = &addCall{done: make(chan struct{}), deleting: true}
+			s.pending[infoHash] = c
+			s.mu.Unlock()
+			break
+		}
+		s.mu.Unlock()
 		select {
-		case <-c.done:
+		case <-busy.done:
 		case <-ctx.Done():
 			return ctx.Err()
 		}
 	}
+	defer func() {
+		s.mu.Lock()
+		delete(s.pending, infoHash)
+		s.mu.Unlock()
+		close(c.done)
+	}()
 
 	var paths []string
 	var torrentFile []byte
@@ -326,9 +379,13 @@ func (s *Store) delete(ctx context.Context, infoHash string) error {
 		return err
 	}
 	s.Engine.Drop(infoHash)
+	if s.afterDrop != nil {
+		s.afterDrop()
+	}
 	if err := os.RemoveAll(full); err != nil {
 		return err
 	}
-	_, err = s.DB.ExecContext(ctx, `DELETE FROM torrents WHERE info_hash = ?`, infoHash)
+	// The files are gone: remove the row even if the caller gave up.
+	_, err = s.DB.ExecContext(context.WithoutCancel(ctx), `DELETE FROM torrents WHERE info_hash = ?`, infoHash)
 	return err
 }
