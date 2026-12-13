@@ -5,12 +5,31 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+	"github.com/go-chi/cors"
+
+	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/auth"
+	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/config"
+	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/user"
+	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/userapi"
 )
+
+// Deps are the services the routes need.
+type Deps struct {
+	Auth   *auth.Auth
+	Users  *user.Store
+	Config *config.Store
+	Torbox config.KeyValidator
+}
 
 // newRouter builds the HTTP routes. Module routes (auth, user, stream, ...)
 // are mounted under /api as they are ported, matching the TS server's paths.
-func newRouter() http.Handler {
+func newRouter(d Deps) http.Handler {
 	r := chi.NewRouter()
+	r.Use(cors.Handler(cors.Options{
+		AllowedOrigins: []string{"*"},
+		AllowedMethods: []string{"GET", "HEAD", "PUT", "POST", "DELETE", "PATCH"},
+		AllowedHeaders: []string{"*"},
+	}))
 	r.Use(middleware.Recoverer)
 
 	r.Route("/api", func(r chi.Router) {
@@ -18,6 +37,9 @@ func newRouter() http.Handler {
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(`{"status":"ok"}`))
 		})
+		d.Auth.Routes(r)
+		r.Route("/users", userapi.Routes(d.Auth, d.Users))
+		config.Routes(d.Auth, d.Config, d.Torbox, nil)(r)
 	})
 
 	return r

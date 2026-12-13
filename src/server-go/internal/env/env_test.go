@@ -66,3 +66,20 @@ func TestLoadReportsAllErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestLogLevels(t *testing.T) {
+	base := map[string]string{"NCORE_USERNAME": "u", "NCORE_PASSWORD": "p"}
+	for _, tc := range []struct {
+		level string
+		ok    bool
+	}{{"warn", true}, {"debug", true}, {"fatal", true}, {"warning", false}, {"trace", false}} {
+		m := map[string]string{"LOG_LEVEL": tc.level}
+		for k, v := range base {
+			m[k] = v
+		}
+		_, err := Load(lookupFrom(m))
+		if (err == nil) != tc.ok {
+			t.Errorf("LOG_LEVEL=%s: err = %v, want ok=%v", tc.level, err, tc.ok)
+		}
+	}
+}

@@ -40,7 +40,7 @@ type Env struct {
 	LocalIPKeysURL  string
 }
 
-var logLevels = []string{"trace", "debug", "info", "warning", "error", "fatal"}
+var logLevels = []string{"debug", "info", "warn", "error", "fatal"}
 
 // Load reads the configuration with lookup (normally os.LookupEnv). It returns
 // every validation problem at once, joined into one error.

@@ -1,9 +1,9 @@
 name: CI
 on:
   push:
-    branches: ['main']
+    branches: ['main', 'go-rewrite']
   pull_request:
-    branches: ['main']
+    branches: ['main', 'go-rewrite']
 jobs:
   ci:
     name: CI
@@ -35,3 +35,22 @@ jobs:
       - name: 'Report coverage summary as comment'
         if: success()
         uses: davelosert/vitest-coverage-report-action@v2
+  server-go:
+    name: Go server
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: src/server-go/go.mod
+      - name: Check formatting with gofmt
+        working-directory: src/server-go
+        run: test -z "$(gofmt -l .)"
+      - name: Vet
+        working-directory: src/server-go
+        run: go vet ./...
+      - name: Run tests
+        working-directory: src/server-go
+        run: go test -race ./...

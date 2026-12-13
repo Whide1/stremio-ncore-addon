@@ -10,8 +10,16 @@ the change here too.
 
 ```
 main.go          entry point (HTTP server, graceful shutdown)
-router.go        chi router; module routes mount under /api
-internal/env/    environment config, mirrors ../server/env/env.ts
+router.go        chi router, CORS; module routes mount under /api
+internal/env/      environment config, mirrors ../server/env/env.ts
+internal/logging/  slog setup
+internal/httpx/    error type, JSON/text writers, handler adapter
+internal/db/       SQLite open, goose migrations, Drizzle adoption
+internal/user/     user model, store, passwords, tokens
+internal/auth/     sessions, middleware, login/logout
+internal/userapi/  /api/users handlers
+internal/torbox/   TorBox key validation
+internal/config/   configuration model, store, /api/config handlers
 ```
 
 New packages go under `internal/`, one per module of the TS server

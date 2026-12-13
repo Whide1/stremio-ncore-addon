@@ -13,7 +13,13 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/auth"
+	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/config"
+	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/db"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/env"
+	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/logging"
+	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/torbox"
+	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/user"
 )
 
 func main() {
@@ -29,14 +35,33 @@ func run() error {
 		return fmt.Errorf("environment variables validation failed:\n%w", err)
 	}
 
-	srv := &http.Server{
-		Addr:              fmt.Sprintf(":%d", cfg.Port),
-		Handler:           newRouter(),
-		ReadHeaderTimeout: 10 * time.Second,
-	}
+	slog.SetDefault(logging.New(cfg.LogLevel, os.Stderr))
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	database, err := db.Open(ctx, db.PathFor(cfg.AddonDir))
+	if err != nil {
+		return fmt.Errorf("open database: %w", err)
+	}
+	defer func() { _ = database.Close() }()
+
+	users := &user.Store{DB: database}
+	srv := &http.Server{
+		Addr: fmt.Sprintf(":%d", cfg.Port),
+		Handler: newRouter(Deps{
+			Auth:  &auth.Auth{Users: users, Sessions: &auth.Sessions{DB: database}},
+			Users: users,
+			Config: &config.Store{
+				DB:              database,
+				Users:           users,
+				HTTPSPort:       cfg.HTTPSPort,
+				LocalIPHostname: cfg.LocalIPHostname,
+			},
+			Torbox: &torbox.Client{BaseURL: cfg.TorboxAPIURL},
+		}),
+		ReadHeaderTimeout: 10 * time.Second,
+	}
 
 	errCh := make(chan error, 1)
 	go func() {
