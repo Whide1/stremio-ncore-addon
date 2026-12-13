@@ -3,6 +3,7 @@ module github.com/Whide1/stremio-ncore-addon/src/server-go
 go 1.27.5
 
 require (
+	github.com/dlclark/regexp2 v1.12.0
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/go-chi/cors v1.2.2
 	github.com/pressly/goose/v3 v3.30.2
