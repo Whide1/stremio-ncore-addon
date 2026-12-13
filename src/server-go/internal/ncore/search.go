@@ -30,21 +30,85 @@ type searchPage struct {
 // parsePage decodes a search page. ok is false when body is not a JSON
 // object with a results array (nCore sends HTML when there are no results,
 // when logged out or during maintenance); the page is then empty.
+//
+// Like TS's JSON.parse, it does not reject a page for a field of an
+// unexpected type: string fields also accept numbers and booleans (as
+// their JSON text), and freeleech accepts numbers and strings by JS
+// truthiness. A results entry that is not an object is skipped.
 func parsePage(body []byte) (p searchPage, ok bool) {
 	var raw struct {
-		Results *[]SearchResult `json:"results"`
-		Total   json.RawMessage `json:"total_results"`
+		Results *[]json.RawMessage `json:"results"`
+		Total   json.RawMessage    `json:"total_results"`
 	}
 	if err := json.Unmarshal(body, &raw); err != nil || raw.Results == nil {
 		return searchPage{}, false
 	}
 	// total_results is a string in practice; accept a number too, like
 	// JS parseInt. Not a number → 0, so no further pages are fetched.
-	total, _ := jsParseInt(strings.Trim(string(raw.Total), `"`))
-	return searchPage{Results: *raw.Results, Total: total}, true
+	total, _ := jsParseInt(looseString(raw.Total))
+	results := make([]SearchResult, 0, len(*raw.Results))
+	for _, item := range *raw.Results {
+		var m map[string]json.RawMessage
+		if err := json.Unmarshal(item, &m); err != nil || m == nil {
+			continue
+		}
+		results = append(results, SearchResult{
+			TorrentID:   looseString(m["torrent_id"]),
+			Category:    Category(looseString(m["category"])),
+			ReleaseName: looseString(m["release_name"]),
+			DetailsURL:  looseString(m["details_url"]),
+			DownloadURL: looseString(m["download_url"]),
+			Freeleech:   looseBool(m["freeleech"]),
+			IMDBID:      looseString(m["imdb_id"]),
+			IMDBRating:  looseString(m["imdb_rating"]),
+			Size:        looseString(m["size"]),
+			Type:        looseString(m["type"]),
+			Leechers:    looseString(m["leechers"]),
+			Seeders:     looseString(m["seeders"]),
+		})
+	}
+	return searchPage{Results: results, Total: total}, true
 }
 
-// keepSearchPage is the search cache predicate: only real JSON pages.
+// looseString returns a JSON string's value, or the JSON text of a number
+// or boolean; null, missing, arrays and objects give "".
+func looseString(v json.RawMessage) string {
+	var s string
+	if json.Unmarshal(v, &s) == nil {
+		return s
+	}
+	var n json.Number
+	if json.Unmarshal(v, &n) == nil {
+		return n.String()
+	}
+	var b bool
+	if json.Unmarshal(v, &b) == nil {
+		return strconv.FormatBool(b)
+	}
+	return ""
+}
+
+// looseBool applies JS truthiness to a JSON boolean, number or string.
+func looseBool(v json.RawMessage) bool {
+	var b bool
+	if json.Unmarshal(v, &b) == nil {
+		return b
+	}
+	var n float64
+	if json.Unmarshal(v, &n) == nil {
+		return n != 0
+	}
+	var s string
+	if json.Unmarshal(v, &s) == nil {
+		return s != ""
+	}
+	// Objects and arrays are truthy; null and missing are not.
+	t := strings.TrimSpace(string(v))
+	return strings.HasPrefix(t, "{") || strings.HasPrefix(t, "[")
+}
+
+// keepSearchPage is the search cache predicate: it keeps exactly the
+// pages parsePage accepts.
 func keepSearchPage(_ *http.Response, body []byte) bool {
 	_, ok := parsePage(body)
 	return ok

@@ -889,3 +889,54 @@ func TestNewDefaults(t *testing.T) {
 		t.Fatal("HTTP must not follow redirects")
 	}
 }
+
+// --- Lenient JSON types ---------------------------------------------------
+
+func TestSearchToleratesUnexpectedFieldTypes(t *testing.T) {
+	f := newFake(t)
+	r1 := f.result("1", "mentalist.torrent")
+	r2 := f.result("2", "one-battle.torrent")
+	page := fmt.Sprintf(`{"results":[
+		{"torrent_id":"1","category":"hd_hun","release_name":"Release.1","details_url":"x","download_url":%q,"freeleech":0,"imdb_id":"tt1375666","imdb_rating":7.5,"size":"1000","type":"movie","leechers":"1","seeders":"5"},
+		{"torrent_id":"2","category":"hd","release_name":"Release.2","details_url":"x","download_url":%q,"freeleech":true,"imdb_id":"tt1375666","imdb_rating":0,"size":"1000","type":"movie","leechers":"1","seeders":"9"}
+	],"total_results":"2","onpage":2,"perpage":"25"}`, r1.DownloadURL, r2.DownloadURL)
+	f.search = func(w http.ResponseWriter, r *http.Request, p int) { io.WriteString(w, page) }
+	c := f.client()
+	for i := 0; i < 2; i++ {
+		got, err := c.SearchByIMDb(context.Background(), "tt1375666", media.Movie)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if g := ids(got); len(g) != 2 || g[0] != "1" || g[1] != "2" {
+			t.Fatalf("ids = %v, want [1 2]", g)
+		}
+		if got[1].Seeders != 9 || got[1].Category != "hd" || got[1].ReleaseName != "Release.2" {
+			t.Fatalf("torrent 2 = %+v", got[1])
+		}
+	}
+	if n := f.countPrefix("/torrents.php?mire="); n != 1 {
+		t.Fatalf("page requests = %d, want 1 (accepted page must be cached)", n)
+	}
+	if !keepSearchPage(nil, []byte(page)) {
+		t.Fatal("keepSearchPage disagrees with parsePage")
+	}
+}
+
+func TestParsePageNumericFields(t *testing.T) {
+	p, ok := parsePage([]byte(`{"results":[{"torrent_id":3037290,"category":"hd","release_name":"R","download_url":"https://n/d","seeders":42,"freeleech":1,"imdb_rating":6,"size":123,"leechers":0}],"total_results":75,"onpage":1,"perpage":25}`))
+	if !ok {
+		t.Fatal("page rejected")
+	}
+	if p.Total != 75 || len(p.Results) != 1 {
+		t.Fatalf("page = %+v", p)
+	}
+	r := p.Results[0]
+	want := SearchResult{TorrentID: "3037290", Category: "hd", ReleaseName: "R", DownloadURL: "https://n/d",
+		Seeders: "42", Freeleech: true, IMDBRating: "6", Size: "123", Leechers: "0"}
+	if r != want {
+		t.Fatalf("result = %+v\nwant     %+v", r, want)
+	}
+	if tr := NewTorrent(r, &torrentfile.Details{}); tr.Seeders != 42 || tr.SourceID != "3037290" {
+		t.Fatalf("torrent = %+v", tr)
+	}
+}
