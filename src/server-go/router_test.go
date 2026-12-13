@@ -9,6 +9,8 @@ import (
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/auth"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/config"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/db/dbtest"
+	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/ncore"
+	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/stream"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/torbox"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/user"
 )
@@ -18,10 +20,12 @@ func testRouter(t *testing.T) http.Handler {
 	d := dbtest.Memory(t)
 	users := &user.Store{DB: d}
 	return newRouter(Deps{
-		Auth:   &auth.Auth{Users: users, Sessions: &auth.Sessions{DB: d}},
-		Users:  users,
-		Config: &config.Store{DB: d, Users: users, HTTPSPort: 3443, LocalIPHostname: "local-ip.medicmobile.org"},
-		Torbox: &torbox.Client{BaseURL: "http://127.0.0.1:1"},
+		Auth:     &auth.Auth{Users: users, Sessions: &auth.Sessions{DB: d}},
+		Users:    users,
+		Config:   &config.Store{DB: d, Users: users, HTTPSPort: 3443, LocalIPHostname: "local-ip.medicmobile.org"},
+		Torbox:   &torbox.Client{BaseURL: "http://127.0.0.1:1"},
+		Ncore:    ncore.New("http://127.0.0.1:1", "u", "p"),
+		Cinemeta: &stream.Cinemeta{BaseURL: "http://127.0.0.1:1"},
 	})
 }
 
@@ -104,5 +108,14 @@ func TestSetupLoginMeEndToEnd(t *testing.T) {
 	rec = do("GET", "/api/users/me", "", session)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"username":"root"`) {
 		t.Fatalf("me = %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestStreamListMounted(t *testing.T) {
+	rec := httptest.NewRecorder()
+	testRouter(t).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/auth/bogus/stream/series/tt1:2:3.json", nil))
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want 401", rec.Code)
 	}
 }

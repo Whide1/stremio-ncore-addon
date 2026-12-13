@@ -18,6 +18,8 @@ import (
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/db"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/env"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/logging"
+	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/ncore"
+	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/stream"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/torbox"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/user"
 )
@@ -58,7 +60,9 @@ func run() error {
 				HTTPSPort:       cfg.HTTPSPort,
 				LocalIPHostname: cfg.LocalIPHostname,
 			},
-			Torbox: &torbox.Client{BaseURL: cfg.TorboxAPIURL},
+			Torbox:   &torbox.Client{BaseURL: cfg.TorboxAPIURL},
+			Ncore:    ncore.New(cfg.NcoreURL, cfg.NcoreUsername, cfg.NcorePassword),
+			Cinemeta: &stream.Cinemeta{BaseURL: cfg.CinemetaURL, HTTP: &http.Client{Timeout: 10 * time.Second}},
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
