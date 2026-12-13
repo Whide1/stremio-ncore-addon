@@ -52,11 +52,11 @@ func ParseSeason(name string) *Season {
 	}
 	simpleTitle := normalizeSixDigitAirDate(substituted, replaceAll(seasonSimpleTitleExp, simplifyTitle(substituted), ""))
 	for _, pattern := range seasonPatterns {
-		m := exec(pattern.regex, simpleTitle)
-		if m == nil {
+		match := exec(pattern.regex, simpleTitle)
+		if match == nil {
 			continue
 		}
-		result := parsePatternMatch(pattern.kind, m, simpleTitle)
+		result := parsePatternMatch(pattern.kind, patternMatch{match, loopResets[pattern.name]}, simpleTitle)
 		if result == nil {
 			if pattern.kind == airDate {
 				return nil
@@ -68,7 +68,7 @@ func ParseSeason(name string) *Season {
 	return nil
 }
 
-func parsePatternMatch(kind patternKind, m *regexp2.Match, simpleTitle string) *seasonResult {
+func parsePatternMatch(kind patternKind, m patternMatch, simpleTitle string) *seasonResult {
 	switch kind {
 	case airDate:
 		return parseAirDateGroups(m, simpleTitle)
@@ -81,6 +81,36 @@ func parsePatternMatch(kind patternKind, m *regexp2.Match, simpleTitle string) *
 	default:
 		return parseAbsoluteEpisodeGroups(m, simpleTitle)
 	}
+}
+
+// patternMatch reads named groups of a season pattern match with JS
+// semantics, including the per-iteration capture reset for loopResets.
+type patternMatch struct {
+	m      *regexp2.Match
+	resets []loopReset
+}
+
+// group returns the value of the named group, or "" when JS would report it
+// as not participating.
+func (pm patternMatch) group(name string) string {
+	for _, r := range pm.resets {
+		if r.group == name && !capturedInLastIteration(pm.m.GroupByName(name), pm.m.GroupByName(r.anchor)) {
+			return ""
+		}
+	}
+	return groupValue(pm.m, name)
+}
+
+// capturedInLastIteration reports whether g's last capture lies in the loop
+// iteration that produced anchor's last capture, i.e. after the end of
+// anchor's second-to-last capture.
+func capturedInLastIteration(g, anchor *regexp2.Group) bool {
+	if g == nil || len(g.Captures) == 0 || anchor == nil || len(anchor.Captures) < 2 {
+		return true
+	}
+	last := g.Captures[len(g.Captures)-1]
+	prev := anchor.Captures[len(anchor.Captures)-2]
+	return last.Index >= prev.Index+prev.Length
 }
 
 func toSeason(result *seasonResult) *Season {
@@ -115,11 +145,11 @@ func normalizeSixDigitAirDate(title, simpleTitle string) string {
 	return strings.Replace(simpleTitle, groupValue(m, "airdate"), fixedDate, 1)
 }
 
-func parseAirDateGroups(m *regexp2.Match, simpleTitle string) *seasonResult {
-	lastTokenIndex := indexOfEnd(simpleTitle, groupValue(m, "title"))
-	airYearText := groupValue(m, "airyear")
-	airMonthText := groupValue(m, "airmonth")
-	airDayText := groupValue(m, "airday")
+func parseAirDateGroups(m patternMatch, simpleTitle string) *seasonResult {
+	lastTokenIndex := indexOfEnd(simpleTitle, m.group("title"))
+	airYearText := m.group("airyear")
+	airMonthText := m.group("airmonth")
+	airDayText := m.group("airday")
 	if airYearText == "" || airMonthText == "" || airDayText == "" {
 		return nil
 	}
@@ -138,10 +168,10 @@ func parseAirDateGroups(m *regexp2.Match, simpleTitle string) *seasonResult {
 	return finishResult(&seasonResult{}, simpleTitle, lastTokenIndex)
 }
 
-func parseSeasonEpisodeGroups(m *regexp2.Match, simpleTitle string) *seasonResult {
+func parseSeasonEpisodeGroups(m patternMatch, simpleTitle string) *seasonResult {
 	// Repeated episode tokens capture the first season as `season` and the last as `season1`.
 	// A multi-season episode list is unlikely, so let a later pattern try instead.
-	if season1 := groupValue(m, "season1"); season1 != "" && jsNumber(season1) != jsNumber(groupValue(m, "season")) {
+	if season1 := m.group("season1"); season1 != "" && jsNumber(season1) != jsNumber(m.group("season")) {
 		return nil
 	}
 	result, lastTokenIndex := createBaseResult(m, simpleTitle)
@@ -153,9 +183,9 @@ func parseSeasonEpisodeGroups(m *regexp2.Match, simpleTitle string) *seasonResul
 	return finishResult(result, simpleTitle, episodeIndex)
 }
 
-func parseSeasonPackGroups(m *regexp2.Match, simpleTitle string) *seasonResult {
+func parseSeasonPackGroups(m patternMatch, simpleTitle string) *seasonResult {
 	// A descending season range like S03-S01 isn't a pack
-	if season1 := groupValue(m, "season1"); season1 != "" && jsNumber(season1) < jsNumber(groupValue(m, "season")) {
+	if season1 := m.group("season1"); season1 != "" && jsNumber(season1) < jsNumber(m.group("season")) {
 		return nil
 	}
 	result, lastTokenIndex := createBaseResult(m, simpleTitle)
@@ -164,16 +194,16 @@ func parseSeasonPackGroups(m *regexp2.Match, simpleTitle string) *seasonResult {
 	return finishResult(result, simpleTitle, nextIndex)
 }
 
-func parsePartialSeasonGroups(m *regexp2.Match, simpleTitle string) *seasonResult {
+func parsePartialSeasonGroups(m patternMatch, simpleTitle string) *seasonResult {
 	result, lastTokenIndex := createBaseResult(m, simpleTitle)
 	nextIndex := applySeasonNumbers(result, m, simpleTitle, lastTokenIndex)
-	if groupValue(m, "seasonpart") == "" {
+	if m.group("seasonpart") == "" {
 		result.fullSeason = true
 	}
 	return finishResult(result, simpleTitle, nextIndex)
 }
 
-func parseAbsoluteEpisodeGroups(m *regexp2.Match, simpleTitle string) *seasonResult {
+func parseAbsoluteEpisodeGroups(m patternMatch, simpleTitle string) *seasonResult {
 	result, lastTokenIndex := createBaseResult(m, simpleTitle)
 	nextIndex := applySeasonNumbers(result, m, simpleTitle, lastTokenIndex)
 	nextIndex, ok := applyEpisodeNumbers(result, m, simpleTitle, nextIndex)
@@ -192,11 +222,11 @@ func parseAbsoluteEpisodeGroups(m *regexp2.Match, simpleTitle string) *seasonRes
 
 // createBaseResult only computes the index after the title; the series name
 // is not returned by ParseSeason.
-func createBaseResult(m *regexp2.Match, simpleTitle string) (*seasonResult, int) {
-	return &seasonResult{}, indexOfEnd(simpleTitle, groupValue(m, "title"))
+func createBaseResult(m patternMatch, simpleTitle string) (*seasonResult, int) {
+	return &seasonResult{}, indexOfEnd(simpleTitle, m.group("title"))
 }
 
-func applySeasonNumbers(result *seasonResult, m *regexp2.Match, simpleTitle string, lastTokenIndex int) int {
+func applySeasonNumbers(result *seasonResult, m patternMatch, simpleTitle string, lastTokenIndex int) int {
 	nextIndex := lastTokenIndex
 	seasons := []int{}
 	for _, x := range presentGroups(m, "season", "season1") {
@@ -210,7 +240,7 @@ func applySeasonNumbers(result *seasonResult, m *regexp2.Match, simpleTitle stri
 	return nextIndex
 }
 
-func applyEpisodeNumbers(result *seasonResult, m *regexp2.Match, simpleTitle string, lastTokenIndex int) (int, bool) {
+func applyEpisodeNumbers(result *seasonResult, m patternMatch, simpleTitle string, lastTokenIndex int) (int, bool) {
 	captures := presentGroups(m, "episode", "episode1")
 	if len(captures) == 0 {
 		return lastTokenIndex, true
@@ -231,7 +261,7 @@ func applyEpisodeNumbers(result *seasonResult, m *regexp2.Match, simpleTitle str
 
 // applyAbsoluteEpisodeNumbers returns the last absolute episode capture ("" when
 // there is none) and false when JS returns null.
-func applyAbsoluteEpisodeNumbers(result *seasonResult, m *regexp2.Match) (string, bool) {
+func applyAbsoluteEpisodeNumbers(result *seasonResult, m patternMatch) (string, bool) {
 	captures := presentGroups(m, "absoluteepisode", "absoluteepisode1")
 	if len(captures) == 0 {
 		return "", true
@@ -288,10 +318,10 @@ func completeRange(arr []int) []int {
 
 // presentGroups returns the values of the named groups that participated
 // with a non-empty capture, in order.
-func presentGroups(m *regexp2.Match, names ...string) []string {
+func presentGroups(m patternMatch, names ...string) []string {
 	var values []string
 	for _, name := range names {
-		if v := groupValue(m, name); v != "" {
+		if v := m.group(name); v != "" {
 			values = append(values, v)
 		}
 	}

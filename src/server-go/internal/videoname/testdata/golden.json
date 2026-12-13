@@ -5438,5 +5438,699 @@
       ],
       "fullSeason": false
     }
+  },
+  {
+    "name": "Show 1x2 2-3-4",
+    "resolution": null,
+    "season": {
+      "seasons": [
+        1
+      ],
+      "episodeNumbers": [
+        2,
+        3,
+        4
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show S1x2 S2-3x4 HDTV",
+    "resolution": null,
+    "season": {
+      "seasons": [
+        1
+      ],
+      "episodeNumbers": [
+        2,
+        3,
+        4
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show 1x2 2x3x4",
+    "resolution": null,
+    "season": {
+      "seasons": [
+        2
+      ],
+      "episodeNumbers": [
+        3,
+        4
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show 1e2 2e3e4",
+    "resolution": null,
+    "season": {
+      "seasons": [
+        2
+      ],
+      "episodeNumbers": [
+        3,
+        4
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show 1-2 2-3-4",
+    "resolution": null,
+    "season": {
+      "seasons": [],
+      "episodeNumbers": [
+        1,
+        2
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show S1E2 S2E3E4",
+    "resolution": null,
+    "season": {
+      "seasons": [
+        2
+      ],
+      "episodeNumbers": [
+        3,
+        4
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show S1X2 S2X3X4",
+    "resolution": null,
+    "season": {
+      "seasons": [
+        2
+      ],
+      "episodeNumbers": [
+        3,
+        4
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show.1x2.2x3x4",
+    "resolution": null,
+    "season": {
+      "seasons": [
+        2
+      ],
+      "episodeNumbers": [
+        3,
+        4
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show_1x2_2x3x4",
+    "resolution": null,
+    "season": {
+      "seasons": [
+        2
+      ],
+      "episodeNumbers": [
+        3,
+        4
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show 1x2 2x3 3x4x5",
+    "resolution": null,
+    "season": {
+      "seasons": [
+        3
+      ],
+      "episodeNumbers": [
+        4,
+        5
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show S1e2 S2e3-4",
+    "resolution": null,
+    "season": {
+      "seasons": [
+        2
+      ],
+      "episodeNumbers": [
+        3,
+        4
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show 1E2 3E4E5",
+    "resolution": null,
+    "season": {
+      "seasons": [
+        3
+      ],
+      "episodeNumbers": [
+        4,
+        5
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show 1x2 S2x3x4 720p",
+    "resolution": "720P",
+    "season": {
+      "seasons": [
+        2
+      ],
+      "episodeNumbers": [
+        3,
+        4
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show S1-2 S2-3-4",
+    "resolution": null,
+    "season": {
+      "seasons": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "episodeNumbers": [],
+      "fullSeason": true
+    }
+  },
+  {
+    "name": "Show 1x2 2x3-4 HDTV",
+    "resolution": null,
+    "season": {
+      "seasons": [
+        2
+      ],
+      "episodeNumbers": [
+        3,
+        4
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show.S1x2.S2x3x4.HDTV",
+    "resolution": null,
+    "season": {
+      "seasons": [
+        2
+      ],
+      "episodeNumbers": [
+        3,
+        4
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show 1x2 2X3x4 WEB",
+    "resolution": null,
+    "season": {
+      "seasons": [
+        2
+      ],
+      "episodeNumbers": [
+        3,
+        4
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show 2e1 3e2e3",
+    "resolution": null,
+    "season": {
+      "seasons": [
+        3
+      ],
+      "episodeNumbers": [
+        2,
+        3
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show 1x2 2x3x4x5",
+    "resolution": null,
+    "season": {
+      "seasons": [
+        2
+      ],
+      "episodeNumbers": [
+        3,
+        4,
+        5
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show S1E2 S3E4-5",
+    "resolution": null,
+    "season": {
+      "seasons": [
+        3
+      ],
+      "episodeNumbers": [
+        4,
+        5
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show 1x2 2e3e4",
+    "resolution": null,
+    "season": {
+      "seasons": [
+        2
+      ],
+      "episodeNumbers": [
+        3,
+        4
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show 1-2 3-4x5",
+    "resolution": null,
+    "season": {
+      "seasons": [],
+      "episodeNumbers": [
+        1,
+        2
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show 1x2x3 2x4x5",
+    "resolution": null,
+    "season": {
+      "seasons": [
+        1
+      ],
+      "episodeNumbers": [
+        2,
+        3
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show 1x2 1x3x4",
+    "resolution": null,
+    "season": {
+      "seasons": [
+        1
+      ],
+      "episodeNumbers": [
+        3,
+        4
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show S1x2 S1x3x4",
+    "resolution": null,
+    "season": {
+      "seasons": [
+        1
+      ],
+      "episodeNumbers": [
+        3,
+        4
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show 1e2 S2-3e4 HDTV",
+    "resolution": null,
+    "season": {
+      "seasons": [
+        1
+      ],
+      "episodeNumbers": [
+        2,
+        3,
+        4
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show.Name-S1X2-S2-3e4.720p",
+    "resolution": "720P",
+    "season": {
+      "seasons": [
+        1
+      ],
+      "episodeNumbers": [
+        2,
+        3,
+        4
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show 1e2 2-3-4",
+    "resolution": null,
+    "season": {
+      "seasons": [
+        1
+      ],
+      "episodeNumbers": [
+        2,
+        3,
+        4
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show.Name.S1x2.S2-3e4 WEB",
+    "resolution": null,
+    "season": {
+      "seasons": [
+        1
+      ],
+      "episodeNumbers": [
+        2,
+        3,
+        4
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show_S1X2_S2-3X4 WEB",
+    "resolution": null,
+    "season": {
+      "seasons": [
+        1
+      ],
+      "episodeNumbers": [
+        2,
+        3,
+        4
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show 1e2 2-3-4 HDTV",
+    "resolution": null,
+    "season": {
+      "seasons": [
+        1
+      ],
+      "episodeNumbers": [
+        2,
+        3,
+        4
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show S1X2 S2-3X4",
+    "resolution": null,
+    "season": {
+      "seasons": [
+        1
+      ],
+      "episodeNumbers": [
+        2,
+        3,
+        4
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show 1e2 2-3-4.720p",
+    "resolution": "720P",
+    "season": {
+      "seasons": [
+        1
+      ],
+      "episodeNumbers": [
+        2,
+        3,
+        4
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show.1e2.2-3-4",
+    "resolution": null,
+    "season": {
+      "seasons": [
+        1
+      ],
+      "episodeNumbers": [
+        2,
+        3,
+        4
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show_S1X2_S2-3x4",
+    "resolution": null,
+    "season": {
+      "seasons": [
+        1
+      ],
+      "episodeNumbers": [
+        2,
+        3,
+        4
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show.Name-S1X2-S2-3e4",
+    "resolution": null,
+    "season": {
+      "seasons": [
+        1
+      ],
+      "episodeNumbers": [
+        2,
+        3,
+        4
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show_S1x2_S2-3X4.720p",
+    "resolution": "720P",
+    "season": {
+      "seasons": [
+        1
+      ],
+      "episodeNumbers": [
+        2,
+        3,
+        4
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show.Name-1-2-3-2X4 WEB",
+    "resolution": null,
+    "season": {
+      "seasons": [
+        1
+      ],
+      "episodeNumbers": [
+        2,
+        3,
+        4
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show_S1X2_S2-3E4 HDTV",
+    "resolution": null,
+    "season": {
+      "seasons": [
+        1
+      ],
+      "episodeNumbers": [
+        2,
+        3,
+        4
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show.Name_S1X2_S2-3x4 HDTV",
+    "resolution": null,
+    "season": {
+      "seasons": [
+        1
+      ],
+      "episodeNumbers": [
+        2,
+        3,
+        4
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show S1X2 S2-3E4.720p",
+    "resolution": "720P",
+    "season": {
+      "seasons": [
+        1
+      ],
+      "episodeNumbers": [
+        2,
+        3,
+        4
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show.S1X2.S2-3e4",
+    "resolution": null,
+    "season": {
+      "seasons": [
+        1
+      ],
+      "episodeNumbers": [
+        2,
+        3,
+        4
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show.Name-S1x2-S2-3x4 HDTV",
+    "resolution": null,
+    "season": {
+      "seasons": [
+        1
+      ],
+      "episodeNumbers": [
+        2,
+        3,
+        4
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show.S1X2.S2-3X4",
+    "resolution": null,
+    "season": {
+      "seasons": [
+        1
+      ],
+      "episodeNumbers": [
+        2,
+        3,
+        4
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show S1x2 S2-3X4 HDTV",
+    "resolution": null,
+    "season": {
+      "seasons": [
+        1
+      ],
+      "episodeNumbers": [
+        2,
+        3,
+        4
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show.1E2.2-3-4 HDTV",
+    "resolution": null,
+    "season": {
+      "seasons": [
+        1
+      ],
+      "episodeNumbers": [
+        2,
+        3,
+        4
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show.Name.S1X2.S2-3x4 WEB",
+    "resolution": null,
+    "season": {
+      "seasons": [
+        1
+      ],
+      "episodeNumbers": [
+        2,
+        3,
+        4
+      ],
+      "fullSeason": false
+    }
+  },
+  {
+    "name": "Show 1X2 2-3-4",
+    "resolution": null,
+    "season": {
+      "seasons": [
+        1
+      ],
+      "episodeNumbers": [
+        2,
+        3,
+        4
+      ],
+      "fullSeason": false
+    }
   }
 ]

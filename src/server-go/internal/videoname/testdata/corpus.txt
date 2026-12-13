@@ -450,3 +450,52 @@ Show.Name.S01E01.720p[rarbg]
 [SubGroup] Show Name - 07.5 [720p][ABCD1234].mkv
 Show Name Episode 13.5 [SubGroup]
 [Group] Show Name - 12.5 - 13.5 [1080p]
+# --- repeated-group capture reset (single-digit-episode: optional season1 inside a loop) ---
+Show 1x2 2-3-4
+Show S1x2 S2-3x4 HDTV
+Show 1x2 2x3x4
+Show 1e2 2e3e4
+Show 1-2 2-3-4
+Show S1E2 S2E3E4
+Show S1X2 S2X3X4
+Show.1x2.2x3x4
+Show_1x2_2x3x4
+Show 1x2 2x3 3x4x5
+Show S1e2 S2e3-4
+Show 1E2 3E4E5
+Show 1x2 S2x3x4 720p
+Show S1-2 S2-3-4
+Show 1x2 2x3-4 HDTV
+Show.S1x2.S2x3x4.HDTV
+Show 1x2 2X3x4 WEB
+Show 2e1 3e2e3
+Show 1x2 2x3x4x5
+Show S1E2 S3E4-5
+Show 1x2 2e3e4
+Show 1-2 3-4x5
+Show 1x2x3 2x4x5
+Show 1x2 1x3x4
+Show S1x2 S1x3x4
+Show 1e2 S2-3e4 HDTV
+Show.Name-S1X2-S2-3e4.720p
+Show 1e2 2-3-4
+Show.Name.S1x2.S2-3e4 WEB
+Show_S1X2_S2-3X4 WEB
+Show 1e2 2-3-4 HDTV
+Show S1X2 S2-3X4
+Show 1e2 2-3-4.720p
+Show.1e2.2-3-4
+Show_S1X2_S2-3x4
+Show.Name-S1X2-S2-3e4
+Show_S1x2_S2-3X4.720p
+Show.Name-1-2-3-2X4 WEB
+Show_S1X2_S2-3E4 HDTV
+Show.Name_S1X2_S2-3x4 HDTV
+Show S1X2 S2-3E4.720p
+Show.S1X2.S2-3e4
+Show.Name-S1x2-S2-3x4 HDTV
+Show.S1X2.S2-3X4
+Show S1x2 S2-3X4 HDTV
+Show.1E2.2-3-4 HDTV
+Show.Name.S1X2.S2-3x4 WEB
+Show 1X2 2-3-4

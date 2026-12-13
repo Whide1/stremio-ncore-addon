@@ -112,6 +112,24 @@ var seasonPatterns = []seasonPattern{
 	{"three-digit-season-with-title", seasonEpisode, jsRegex(`^(?<title>[^\r\n]+?)(?:[-_\W](?<![()[!]))+S?(?<season>(?<!\d+)\d{3}(?!\d+))(?:[ex]|\W[ex]){1,2}(?<episode>\d{2,3}(?!\d+))(?:(?:-|[ex]|\W[ex]|_){1,2}(?<episode1>\d{2,3}(?!\d+)))*(?:[-_. ]|$)`)},
 }
 
+// loopReset names a capture group that is optional inside a quantified group,
+// and an anchor group that captures exactly once in every iteration of that
+// same loop. JS resets captures at the start of each loop iteration, so such
+// a group only counts when it was captured in the last iteration; regexp2
+// (.NET semantics) keeps the capture from an earlier iteration.
+type loopReset struct {
+	group  string
+	anchor string
+}
+
+// loopResets lists, per pattern name, the groups that need JS's per-iteration
+// reset. Every other named group inside a loop in seasonPatterns is required
+// in each iteration, so its last capture is the same in JS and regexp2.
+var loopResets = map[string][]loopReset{
+	// (?:(?:...S?(?<season1>...))?(?:-|[ex]){1,2}(?<episode1>\d{1}))*
+	"single-digit-episode": {{group: "season1", anchor: "episode1"}},
+}
+
 // seasonSimpleTitleExp removes resolutions and bit depths that simplifyTitle
 // leaves behind (used with replaceAll).
 var seasonSimpleTitleExp = jsRegex(`(?:(?:480|540|576|720|1080|1440|2160)[ip]|(?<![a-z\d])[248]k(?![a-z\d])|(?<![a-f\d])(?:8|10)[ -]?(?:b(?![a-z\d])|bits?))\s*?`)
