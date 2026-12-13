@@ -253,10 +253,13 @@ func (t *Torrent) Name() string { return t.t.Info().BestName() }
 // Length is the total size of the torrent's files.
 func (t *Torrent) Length() int64 { return t.t.Length() }
 
-// BytesCompleted is how many bytes are verified.
+// BytesCompleted is how many bytes are on disk: the verified pieces plus the
+// written (dirty) chunks of pieces not yet verified. It can go down when a
+// piece fails its hash check.
 func (t *Torrent) BytesCompleted() int64 { return t.t.BytesCompleted() }
 
-// Progress is BytesCompleted / Length, 0-1.
+// Progress is BytesCompleted / Length, 0-1; like BytesCompleted it counts
+// unverified chunks.
 func (t *Torrent) Progress() float64 {
 	return progress(t.t.BytesCompleted(), t.t.Length())
 }
@@ -281,10 +284,12 @@ func (f File) Path() string { return f.f.Path() }
 // Length is the file's size.
 func (f File) Length() int64 { return f.f.Length() }
 
-// BytesCompleted is how many bytes of the file are verified.
+// BytesCompleted is how many bytes of the file are on disk: verified pieces
+// plus the written (dirty) chunks of pieces not yet verified.
 func (f File) BytesCompleted() int64 { return f.f.BytesCompleted() }
 
-// Progress is the verified fraction of the file, 0-1 (1 for empty files).
+// Progress is BytesCompleted / Length, 0-1 (1 for empty files); it counts
+// unverified chunks.
 func (f File) Progress() float64 { return progress(f.f.BytesCompleted(), f.f.Length()) }
 
 // NewReader returns a reader of the file's data. Reads block until the data

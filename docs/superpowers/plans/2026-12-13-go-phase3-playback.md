@@ -20,6 +20,7 @@
 - `torrents.bitfield` format (WebTorrent `bitfield` package): bit for piece `i` is byte `i>>3`, mask `0x80 >> (i&7)`; length `ceil(pieces/8)`; an empty blob means nothing verified. Existing rows written by the TS server must resume without re-verification.
 - Env values used here (already parsed in `internal/env`): `TORRENT_PORT` (default 6881), `UTP_ENABLED` (default false), `PRELOAD_TORRENT_THRESHOLD` (0.9), `PRELOAD_TORRENT_FILE_THRESHOLD` (0.2), `HTTPS_PORT` (3443), `LOCAL_IP_HOSTNAME`, `LOCAL_IP_KEYS_URL`.
 - Deliberate differences from TS (document them in the README parity notes): the cleanup job is also scheduled at startup (TS only schedules after a config save); cron expressions are validated as exactly 5 fields with no `@` descriptors (matches TS `isValidCron`); an HTTPS handshake for a hostname that is not the local-ip host fails immediately (TS never answers the SNI callback).
+  - Responsive streaming may hand the player bytes before their piece hash is verified (the piece is re-downloaded if the hash check fails).
 - Each layer ends on its own stacked branch: `phase3/1-engine` on `go-rewrite`, `phase3/2-playback`, `phase3/3-torbox`, `phase3/4-ops`.
 
 ## Review Focus
