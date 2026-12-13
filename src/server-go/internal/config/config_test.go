@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -33,7 +34,12 @@ func (f *fakeKV) ValidateKey(_ context.Context, key string) (bool, error) {
 	return f.ok, f.err
 }
 
+type fakeNcore struct{ ok bool }
+
+func (f *fakeNcore) IsAccessible(context.Context) bool { return f.ok }
+
 type env struct {
+	nc      *fakeNcore
 	db      *sql.DB
 	r       chi.Router
 	kv      *fakeKV
@@ -45,11 +51,12 @@ func setup(t *testing.T, d *sql.DB) *env {
 	users := &user.Store{DB: d}
 	a := &auth.Auth{Users: users, Sessions: &auth.Sessions{DB: d, Now: time.Now}}
 	store := &Store{DB: d, Users: users, HTTPSPort: 3443, LocalIPHostname: "local-ip.medicmobile.org"}
-	e := &env{db: d, kv: &fakeKV{ok: true}}
+	e := &env{db: d, kv: &fakeKV{ok: true}, nc: &fakeNcore{ok: true}}
 	e.r = chi.NewRouter()
 	e.r.Route("/api", func(r chi.Router) {
 		a.Routes(r)
 		Routes(a, store, e.kv, func(c *Config) { e.changes = append(e.changes, c) })(r)
+		IssuesRoute(a, store, e.kv, e.nc)(r)
 	})
 	return e
 }
@@ -325,5 +332,49 @@ func TestConcurrentSetupCreatesOnce(t *testing.T) {
 	_ = e.db.QueryRow(`SELECT count(*) FROM users`).Scan(&admins)
 	if cfgs != 1 || admins != 1 {
 		t.Errorf("configs = %d, users = %d, want 1 and 1", cfgs, admins)
+	}
+}
+
+func TestIssues(t *testing.T) {
+	t.Run("unauthenticated", func(t *testing.T) {
+		e := setup(t, dbtest.Fixture(t))
+		expect(t, e.do("GET", "/api/config/issues", "", ""), 401, "")
+	})
+	t.Run("local target", func(t *testing.T) {
+		e := setup(t, dbtest.Fixture(t))
+		expect(t, e.do("GET", "/api/config/issues", "", aliceToken), 200, `{"isNcoreOk":true,"isTorboxOk":null}`)
+		if len(e.kv.calls) != 0 {
+			t.Fatal("validator called for local target")
+		}
+	})
+	t.Run("ncore down", func(t *testing.T) {
+		e := setup(t, dbtest.Fixture(t))
+		e.nc.ok = false
+		expect(t, e.do("GET", "/api/config/issues", "", aliceToken), 200, `{"isNcoreOk":false,"isTorboxOk":null}`)
+	})
+	torbox := []struct {
+		name string
+		key  string
+		ok   bool
+		err  error
+		want string
+	}{
+		{"valid key", "K", true, nil, `{"isNcoreOk":true,"isTorboxOk":true}`},
+		{"invalid key", "K", false, nil, `{"isNcoreOk":true,"isTorboxOk":false}`},
+		{"validator error", "K", true, errors.New("boom"), `{"isNcoreOk":true,"isTorboxOk":false}`},
+		{"missing key", "", true, nil, `{"isNcoreOk":true,"isTorboxOk":false}`},
+	}
+	for _, tt := range torbox {
+		t.Run("torbox "+tt.name, func(t *testing.T) {
+			e := setup(t, dbtest.Fixture(t))
+			if _, err := e.db.Exec(`UPDATE configuration SET download_target = 'torbox', torbox_api_key = ?`, tt.key); err != nil {
+				t.Fatal(err)
+			}
+			e.kv.ok, e.kv.err = tt.ok, tt.err
+			expect(t, e.do("GET", "/api/config/issues", "", aliceToken), 200, tt.want)
+			if tt.key == "" && len(e.kv.calls) != 0 {
+				t.Fatal("validator called without a key")
+			}
+		})
 	}
 }

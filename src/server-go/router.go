@@ -9,16 +9,22 @@ import (
 
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/auth"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/config"
+	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/manifest"
+	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/ncore"
+	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/stream"
+	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/torbox"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/user"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/userapi"
 )
 
 // Deps are the services the routes need.
 type Deps struct {
-	Auth   *auth.Auth
-	Users  *user.Store
-	Config *config.Store
-	Torbox config.KeyValidator
+	Auth     *auth.Auth
+	Users    *user.Store
+	Config   *config.Store
+	Torbox   *torbox.Client
+	Ncore    *ncore.Client
+	Cinemeta *stream.Cinemeta
 }
 
 // newRouter builds the HTTP routes. Module routes (auth, user, stream, ...)
@@ -31,6 +37,7 @@ func newRouter(d Deps) http.Handler {
 		AllowedHeaders: []string{"*"},
 	}))
 	r.Use(middleware.Recoverer)
+	r.Use(middleware.GetHead)
 
 	r.Route("/api", func(r chi.Router) {
 		r.Get("/health", func(w http.ResponseWriter, _ *http.Request) {
@@ -40,7 +47,10 @@ func newRouter(d Deps) http.Handler {
 		d.Auth.Routes(r)
 		r.Route("/users", userapi.Routes(d.Auth, d.Users))
 		config.Routes(d.Auth, d.Config, d.Torbox, nil)(r)
+		config.IssuesRoute(d.Auth, d.Config, d.Torbox, d.Ncore)(r)
+		stream.Routes(d.Auth, d.Config, d.Ncore, d.Torbox, d.Cinemeta)(r)
 	})
+	manifest.Routes(d.Auth, d.Config)(r)
 
 	return r
 }

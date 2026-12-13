@@ -19,7 +19,15 @@ internal/user/     user model, store, passwords, tokens
 internal/auth/     sessions, middleware, login/logout
 internal/userapi/  /api/users handlers
 internal/torbox/   TorBox key validation
-internal/config/   configuration model, store, /api/config handlers
+internal/config/   configuration model, store, /api/config handlers, config issues
+internal/videoname/   port of the @ctrl/video-filename-parser subset (resolution, season)
+internal/torrentfile/ .torrent parsing (info hash, name, files)
+internal/fetch/    HTTP cache, retry, batch and the torrent fetcher
+internal/media/    stream type and supported media extensions
+internal/ncore/    nCore client (login, search, details) and torrent model
+internal/stream/   stream building, ordering, Cinemeta and the stream list route
+internal/manifest/ Stremio manifest routes
+scripts/           compare-streams.sh, the parity check below
 ```
 
 New packages go under `internal/`, one per module of the TS server
@@ -41,6 +49,35 @@ go run .              # needs NCORE_USERNAME and NCORE_PASSWORD
 go test -race ./...
 go vet ./...
 ```
+
+## Parity check
+
+`scripts/compare-streams.sh` compares the stream lists of the TS and Go servers. It needs
+`curl` and `python3`. Stream URL hosts are replaced by a placeholder before diffing.
+
+1. Stop both servers, then copy the TS server's `sna.db` into two separate data folders so
+   neither server touches the original and the two cannot interfere with each other.
+2. Start the TS server on one copy (port 3000) and the Go server on the other (port 3001),
+   both with the same `NCORE_USERNAME` / `NCORE_PASSWORD`.
+3. Get a user's API token: it is the `token` column of the `users` table
+   (`sqlite3 sna.db "select username, token from users"`), and also the token in the
+   addon URL that the web UI shows.
+4. Run it with `type:id` arguments:
+
+```sh
+scripts/compare-streams.sh http://localhost:3000 http://localhost:3001 <token> \
+  movie:tt1375666 series:tt0903747:1:2
+```
+
+It prints `OK <id>` per match, or a unified diff, and exits 1 on any difference or HTTP error.
+
+### Known deliberate differences from the TS server
+
+- nCore login, search and hit-and-run requests have a 10 s deadline and details requests a 5 s deadline. The TS server has none.
+- Search results use an in-memory cache with a 15-minute lifetime and a usability predicate (unusable results are not reused).
+- JSON bodies escape `&` as `\u0026` (Go's `encoding/json`); the decoded content is identical.
+- Invalid requests that the TS server answers with a 400 get a plain-text 400 body.
+- 500 bodies for unexpected internal errors carry the Go error text. The TS server returns generic messages such as `fetch failed`.
 
 ## Docker
 

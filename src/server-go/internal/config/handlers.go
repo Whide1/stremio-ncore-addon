@@ -154,3 +154,39 @@ func (h *handlers) update(w http.ResponseWriter, r *http.Request) error {
 	httpx.WriteJSON(w, http.StatusOK, c)
 	return nil
 }
+
+// NcoreChecker reports whether nCore can be reached with the configured
+// credentials. *ncore.Client implements it.
+type NcoreChecker interface {
+	IsAccessible(ctx context.Context) bool
+}
+
+// IssuesRoute returns the router setup for GET /config/issues. Mount it under /api.
+func IssuesRoute(a *auth.Auth, s *Store, kv KeyValidator, nc NcoreChecker) func(chi.Router) {
+	return func(r chi.Router) {
+		r.With(a.RequireSession(auth.AnyUser)).Get("/config/issues", httpx.Handle(func(w http.ResponseWriter, r *http.Request) error {
+			ctx := r.Context()
+			isNcoreOk := nc.IsAccessible(ctx)
+			var isTorboxOk *bool
+			c, err := s.Get(ctx)
+			if err != nil {
+				return err
+			}
+			if c != nil && c.DownloadTarget == TargetTorbox {
+				ok := false
+				key, err := s.TorboxAPIKey(ctx)
+				if err != nil {
+					return err
+				}
+				if key != "" {
+					if valid, err := kv.ValidateKey(ctx, key); err == nil {
+						ok = valid
+					}
+				}
+				isTorboxOk = &ok
+			}
+			httpx.WriteJSON(w, http.StatusOK, map[string]any{"isNcoreOk": isNcoreOk, "isTorboxOk": isTorboxOk})
+			return nil
+		}))
+	}
+}

@@ -3,6 +3,7 @@ package ncore
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"mime/multipart"
@@ -207,7 +208,9 @@ func (c *Client) following() *http.Client {
 func (c *Client) IsAccessible(ctx context.Context) bool {
 	cookies, err := c.Cookies(ctx)
 	if err != nil {
-		slog.Error("failed to access nCore", "error", err)
+		// The *httpx.Error message is generic; log the cause (a LoginError
+		// or network error, never cookies or credentials) too.
+		slog.Error("failed to access nCore", "error", err, "cause", errors.Unwrap(err))
 		return false
 	}
 	status, _, err := c.get(ctx, c.following(), c.BaseURL+"/torrents.php", cookies, accessibleTimeout)

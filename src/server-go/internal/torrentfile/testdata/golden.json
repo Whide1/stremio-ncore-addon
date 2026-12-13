@@ -940,5 +940,17 @@
         "offset": 4504183372
       }
     ]
+  },
+  "single-file.torrent": {
+    "infoHash": "3e87e141f2214946a0f516a97e0078c1ef47d5fa",
+    "name": "Single.File.2026.mkv",
+    "files": [
+      {
+        "name": "Single.File.2026.mkv",
+        "path": "Single.File.2026.mkv",
+        "length": 12345,
+        "offset": 0
+      }
+    ]
   }
 }
