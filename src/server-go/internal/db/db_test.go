@@ -3,8 +3,10 @@ package db
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -170,5 +172,154 @@ func TestLegacyDrizzleNoNameColumn(t *testing.T) {
 	err := Migrate(context.Background(), d)
 	if err == nil || !strings.Contains(err.Error(), "update to the latest TypeScript server version") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func copyFixture(t *testing.T) string {
+	t.Helper()
+	dst := filepath.Join(t.TempDir(), "sna.db")
+	b, err := os.ReadFile("testdata/drizzle.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dst, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dst
+}
+
+func normDefault(s string) string {
+	s = strings.ToLower(strings.TrimSpace(s))
+	return strings.NewReplacer("\"", "", "'", "", "`", "").Replace(s)
+}
+
+// schemaDump renders table_info, index_list/index_info and foreign_key_list
+// of a table in a comparable form.
+func schemaDump(t *testing.T, d *sql.DB, table string) string {
+	t.Helper()
+	var out []string
+	rows, err := d.Query(`SELECT cid, name, type, "notnull", dflt_value, pk FROM pragma_table_info(?) ORDER BY cid`, table)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var cid, notnull, pk int
+		var name, typ string
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &typ, &notnull, &dflt, &pk); err != nil {
+			t.Fatal(err)
+		}
+		def := "<none>"
+		if dflt.Valid {
+			def = normDefault(dflt.String)
+		}
+		out = append(out, fmt.Sprintf("col %d %s %s notnull=%d default=%s pk=%d", cid, name, strings.ToLower(typ), notnull, def, pk))
+	}
+	rows.Close()
+
+	type idx struct {
+		name   string
+		unique int
+		origin string
+	}
+	var idxs []idx
+	rows, err = d.Query(`SELECT name, "unique", origin FROM pragma_index_list(?)`, table)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var i idx
+		if err := rows.Scan(&i.name, &i.unique, &i.origin); err != nil {
+			t.Fatal(err)
+		}
+		idxs = append(idxs, i)
+	}
+	rows.Close()
+	var idxOut []string
+	for _, i := range idxs {
+		var cols []string
+		r, err := d.Query(`SELECT seqno, name FROM pragma_index_info(?) ORDER BY seqno`, i.name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for r.Next() {
+			var seq int
+			var c sql.NullString
+			if err := r.Scan(&seq, &c); err != nil {
+				t.Fatal(err)
+			}
+			cols = append(cols, c.String)
+		}
+		r.Close()
+		name := i.name
+		if strings.HasPrefix(name, "sqlite_autoindex") {
+			name = "auto"
+		}
+		idxOut = append(idxOut, fmt.Sprintf("index %s unique=%d origin=%s cols=%s", name, i.unique, i.origin, strings.Join(cols, ",")))
+	}
+	sort.Strings(idxOut)
+	out = append(out, idxOut...)
+
+	var fks []string
+	rows, err = d.Query(`SELECT "from", "table", "to", on_update, on_delete, "match" FROM pragma_foreign_key_list(?)`, table)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var from, tbl, to, upd, del, match sql.NullString
+		if err := rows.Scan(&from, &tbl, &to, &upd, &del, &match); err != nil {
+			t.Fatal(err)
+		}
+		fks = append(fks, fmt.Sprintf("fk %s -> %s.%s update=%s delete=%s match=%s", from.String, tbl.String, to.String, upd.String, del.String, match.String))
+	}
+	rows.Close()
+	sort.Strings(fks)
+	return strings.Join(append(out, fks...), "\n")
+}
+
+func TestBaselineMatchesDrizzleSchema(t *testing.T) {
+	legacy, err := openRaw(copyFixture(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer legacy.Close()
+	fresh, err := Open(context.Background(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fresh.Close()
+	for _, tbl := range []string{"configuration", "users", "sessions", "torrents", "users_torrents", "torbox_torrents"} {
+		want := schemaDump(t, legacy, tbl)
+		got := schemaDump(t, fresh, tbl)
+		if want == "" {
+			t.Fatalf("table %s missing in fixture", tbl)
+		}
+		if want != got {
+			t.Errorf("table %s differs\n--- drizzle\n%s\n--- baseline\n%s", tbl, want, got)
+		}
+	}
+}
+
+func TestFixtureAdopted(t *testing.T) {
+	d, err := Open(context.Background(), copyFixture(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if v := gooseVersion(t, d); v != 1 {
+		t.Fatalf("version = %d", v)
+	}
+	var n int
+	if err := d.QueryRow(`SELECT count(*) FROM __drizzle_migrations`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 9 {
+		t.Fatalf("drizzle rows = %d", n)
+	}
+	if err := d.QueryRow(`SELECT count(*) FROM users`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 2 {
+		t.Fatalf("users = %d", n)
 	}
 }
