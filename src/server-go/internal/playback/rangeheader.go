@@ -109,7 +109,11 @@ func parseElement(str string, s, e int, dash *int, size int64, ranges *[]byteRan
 	if d >= e {
 		return 1
 	}
-	var start, end int64
+	// Positions are float64, like the JS numbers range-parser computes
+	// with: huge values grow large instead of wrapping. Only ranges inside
+	// [0, size-1] are converted back to int64.
+	fsize := float64(size)
+	var start, end float64
 	if s == d {
 		if e == d+1 { // just "-"
 			return 1
@@ -121,7 +125,7 @@ func parseElement(str string, s, e int, dash *int, size int64, ranges *[]byteRan
 		if size == 0 && suffix > 0 {
 			return 0 // a nonzero suffix of an empty file: skipped, not an error
 		}
-		start, end = max(size-suffix, 0), size-1
+		start, end = max(fsize-suffix, 0), fsize-1
 	} else {
 		var ok bool
 		if start, ok = parsePos(str[s:d]); !ok {
@@ -130,7 +134,7 @@ func parseElement(str string, s, e int, dash *int, size int64, ranges *[]byteRan
 			return 1
 		}
 		if e == d+1 {
-			end = size - 1
+			end = fsize - 1
 		} else {
 			if end, ok = parsePos(str[d+1 : e]); !ok {
 				return 1
@@ -138,34 +142,29 @@ func parseElement(str string, s, e int, dash *int, size int64, ranges *[]byteRan
 			if start > end {
 				return 1
 			}
-			end = min(end, size-1)
+			end = min(end, fsize-1)
 		}
 	}
 	if start > end {
 		return 2
 	}
-	*ranges = append(*ranges, byteRange{start, end})
+	// Here 0 <= start <= end <= size-1, so both fit in int64.
+	*ranges = append(*ranges, byteRange{int64(start), int64(end)})
 	return 0
 }
 
-// maxPos caps parsed positions. JS parses them as floats; any value this
-// large compares the same way against real file sizes.
-const maxPos = int64(1) << 62
-
-// parsePos is range-parser's parsePos: only ASCII digits, and the empty
-// string is 0.
-func parsePos(s string) (int64, bool) {
-	var v int64
+// parsePos is range-parser's parsePos: only ASCII digits, the empty string
+// is 0, and the value accumulates in a float64 exactly as in JS.
+func parsePos(s string) (float64, bool) {
+	var v float64
 	for i := 0; i < len(s); i++ {
 		c := s[i]
 		if c < '0' || c > '9' {
 			return 0, false
 		}
-		if v < maxPos {
-			v = v*10 + int64(c-'0')
-		}
+		v = v*10 + float64(c-'0')
 	}
-	return min(v, maxPos), true
+	return v, true
 }
 
 // combineRanges is range-parser's combineRanges: overlapping and adjacent

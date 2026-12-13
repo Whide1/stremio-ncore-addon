@@ -151,6 +151,13 @@ func (p *player) get(w http.ResponseWriter, r *http.Request) error {
 		}
 		return err
 	}
+	if start < 0 || start > end || end >= size {
+		// ParseRange never returns this; a bad position must not reach
+		// the engine's Seek.
+		re := rangeError("Unsatisfiable range header", size)
+		w.Header().Set("Content-Range", re.ContentRange())
+		return re
+	}
 
 	// Reads fail once the request context ends (client gone), so the copy
 	// below returns and the reader is closed; the torrent keeps seeding.

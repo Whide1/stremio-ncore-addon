@@ -727,3 +727,56 @@ func TestClientDisconnectClosesReader(t *testing.T) {
 		t.Fatal("torrent dropped after disconnect; it must keep seeding")
 	}
 }
+
+// A Range position past int64 must be a 416 and must not reach the engine:
+// a negative Seek used to panic inside anacrolix while holding its lock and
+// hang every later request.
+func TestHugeRangeDoesNotWedgeEngine(t *testing.T) {
+	fx := makeFixture(t)
+	g := newRig(t, nil, &fakeSource{tor: seeder(t, fx)}, nil)
+	srv := httptest.NewServer(g.r)
+	defer srv.Close()
+	client := &http.Client{Timeout: 5 * time.Second}
+	size := strconv.Itoa(movieSize)
+
+	get := func(rng string) (*http.Response, []byte) {
+		t.Helper()
+		req, _ := http.NewRequest("GET", srv.URL+streamURL(aliceToken, nil), nil)
+		req.Header.Set("Range", rng)
+		res, err := client.Do(req)
+		if err != nil {
+			t.Fatalf("%s: %v", rng, err)
+		}
+		defer res.Body.Close()
+		b, err := io.ReadAll(res.Body)
+		if err != nil {
+			t.Fatalf("%s: %v", rng, err)
+		}
+		return res, b
+	}
+
+	for _, rng := range []string{
+		"bytes=9223372036854775808-",
+		"bytes=10000000000000000000-",
+		"bytes=18446744073709551617-18446744073709551617",
+		"bytes=9223372036854775807-",
+	} {
+		res, b := get(rng)
+		if res.StatusCode != 416 || string(b) != "Unsatisfiable range header" || res.Header.Get("Content-Range") != "bytes */"+size {
+			t.Fatalf("%s: got %d %v %q", rng, res.StatusCode, res.Header, b)
+		}
+	}
+	for rng, want := range map[string]string{
+		"bytes=0-9223372036854775808": "bytes 0-" + strconv.Itoa(movieSize-1) + "/" + size,
+		"bytes=-18446744073709551617": "bytes 0-" + strconv.Itoa(movieSize-1) + "/" + size,
+	} {
+		if res, b := get(rng); res.StatusCode != 206 || res.Header.Get("Content-Range") != want || len(b) != movieSize {
+			t.Fatalf("%s: got %d %v %d bytes", rng, res.StatusCode, res.Header, len(b))
+		}
+	}
+
+	res, b := get("bytes=100-199")
+	if res.StatusCode != 206 || !bytes.Equal(b, fx.data[moviePath][100:200]) {
+		t.Fatalf("follow-up: got %d, %d bytes", res.StatusCode, len(b))
+	}
+}
