@@ -72,9 +72,11 @@ src/server-go/
 ### Task 1: HTTP helpers
 
 **Files:**
+
 - Create: `src/server-go/internal/httpx/httpx.go`, `src/server-go/internal/httpx/httpx_test.go`
 
 **Interfaces:**
+
 - Produces:
   - `type Error struct { Status int; Message string; Cause error }` implementing `error` and `Unwrap() error`.
   - `func Errorf(status int, format string, args ...any) *Error`
@@ -100,10 +102,12 @@ src/server-go/
 ### Task 2: Database open + goose migrations
 
 **Files:**
+
 - Create: `src/server-go/internal/db/db.go`, `migrate.go`, `legacy.go`, `db_test.go`, `src/server-go/internal/db/migrations/00001_baseline.sql`
 - Spec: the end state of `src/server/db/migrations/*/migration.sql` (read them in order; later files rename, rebuild and alter earlier tables)
 
 **Interfaces:**
+
 - Produces:
   - `func Open(ctx context.Context, path string) (*sql.DB, error)` — opens with the Global Constraints pragmas and pool size, then runs `Migrate`. `path == ":memory:"` gives an in-memory DB.
   - `func PathFor(addonDir string) string` → `<addonDir>/config/sna.db`, creating the dir.
@@ -112,6 +116,7 @@ src/server-go/
   - `func checkLegacyDrizzle(ctx context.Context, db *sql.DB) error`
 
 Behaviour:
+
 - goose v3 Provider API (`goose.NewProvider(goose.DialectSQLite3, db, fsys)`) over `//go:embed migrations/*.sql`. Default version table `goose_db_version`. Never touch `__drizzle_migrations`.
 - `00001_baseline.sql` creates the schema the 9 Drizzle migrations end at: tables `configuration`, `users`, `sessions`, `torrents`, `users_torrents`, `torbox_torrents` and index `users_username_unique`, with the same columns, types, `NOT NULL`, defaults, primary keys and foreign keys (incl. `ON DELETE CASCADE`). Every statement uses `IF NOT EXISTS`, so on a database the TS server already migrated it changes nothing. There is no `users.token` unique index (no Drizzle migration creates one, even though `schema.ts` declares it). The `-- +goose Down` section is empty: the baseline cannot be rolled back.
 - `checkLegacyDrizzle`: if `__drizzle_migrations` does not exist, return nil. If it has no `name` column, or any name in `drizzleMigrations` is missing from it, return an error that contains `update to the latest TypeScript server version, start it once, then start this server again`.
@@ -134,10 +139,12 @@ Behaviour:
 ### Task 3: Fixture database created by the TS stack
 
 **Files:**
+
 - Create: `src/server-go/internal/db/testdata/gen-drizzle-fixture.mts`, `src/server-go/internal/db/testdata/drizzle.db`, `src/server-go/internal/db/testdata/README.md`
 - Modify: `src/server-go/internal/db/db_test.go`
 
 **Interfaces:**
+
 - Produces: the fixture file `internal/db/testdata/drizzle.db` and these known values, used by Tasks 4, 5, 7:
   - user `admin` / password `admin-pass`, role `admin`, language `hu`, resolutions `["720P","1080P"]`, API token `adminapitoken0000000000000000000`
   - user `alice` / password `alice-pass`, role `user`, language `en`, resolutions `["2160P"]`, API token `aliceapitoken0000000000000000000`
@@ -159,16 +166,18 @@ The script uses the **real TS stack** so the schema and encodings come from Driz
 ### Task 4: User model, store, passwords and tokens
 
 **Files:**
+
 - Create: `src/server-go/internal/user/user.go`, `store.go`, `password.go`, `token.go`, `user_test.go`
 - Spec: `src/server/types/user.ts`, `src/server/app/user/user.utils.ts`, `user.constants.ts`, `schemas/user.schema.ts`
 
 **Interfaces:**
+
 - Consumes: `db.Open`, fixture values from Task 3.
 - Produces:
   - `type Role string` (`RoleAdmin`, `RoleUser`), `type Language string` (`LanguageEN`, `LanguageHU`), `type Resolution string` (`R480P` … `R2160P`); `func (r Role) Valid() bool`, same for `Language`, `Resolution`. `var Resolutions = []Resolution{…}` in the order above.
   - `type User struct { ID int64 \`json:"id"\`; Username string \`json:"username"\`; Role Role \`json:"role"\`; PreferredLanguage Language \`json:"preferredLanguage"\`; PreferredResolutions []Resolution \`json:"preferredResolutions"\`; Token string \`json:"token"\` }` — this exact JSON is the API's user shape.
-  - `type Profile struct { Username string \`json:"username"\`; PreferredLanguage Language \`json:"preferredLanguage"\`; PreferredResolutions []Resolution \`json:"preferredResolutions"\` }` with `func (p Profile) Validate() error` returning `*httpx.Error` 400 with the TS messages: `Username is required`, `Preferred language is required`, `At least one resolution is required`, and `Invalid resolution "<v>"` for unknown values.
-  - `type NewUser struct { Profile; Password string \`json:"password"\` }`, `Validate()` adds `Password is required`.
+  - ``type Profile struct { Username string `json:"username"`; PreferredLanguage Language `json:"preferredLanguage"`; PreferredResolutions []Resolution `json:"preferredResolutions"` }`` with `func (p Profile) Validate() error` returning `*httpx.Error` 400 with the TS messages: `Username is required`, `Preferred language is required`, `At least one resolution is required`, and `Invalid resolution "<v>"` for unknown values.
+  - ``type NewUser struct { Profile; Password string `json:"password"` }``, `Validate()` adds `Password is required`.
   - `type Querier interface { ExecContext(…); QueryContext(…); QueryRowContext(…) }` (satisfied by `*sql.DB` and `*sql.Tx`).
   - `type Store struct{ DB *sql.DB }` with:
     - `ByID(ctx, id int64) (*User, error)`, `ByUsername(ctx, name string) (*User, error)`, `ByToken(ctx, token string) (*User, error)` — return `nil, nil` when not found.
@@ -200,10 +209,12 @@ The script uses the **real TS stack** so the schema and encodings come from Driz
 ### Task 5: Sessions, auth middleware, login and logout
 
 **Files:**
+
 - Create: `src/server-go/internal/auth/session.go`, `middleware.go`, `handlers.go`, `auth_test.go`
 - Spec: `src/server/app/auth/*.ts`
 
 **Interfaces:**
+
 - Consumes: `user.Store`, `user.User`, `httpx`.
 - Produces:
   - `type Session struct { ID string; UserID int64; ExpiresAt time.Time }`
@@ -236,24 +247,26 @@ The script uses the **real TS stack** so the schema and encodings come from Driz
 ### Task 6: User API
 
 **Files:**
+
 - Create: `src/server-go/internal/userapi/userapi.go`, `userapi_test.go`
 - Spec: `src/server/app/user/user.routes.ts`, `user.middleware.ts`
 
 **Interfaces:**
+
 - Consumes: `auth.Auth` (middleware, `UserFrom`), `user.Store`, `user.Profile`, `user.NewUser`, `httpx`.
 - Produces: `func Routes(a *auth.Auth, users *user.Store) func(chi.Router)` — mounted at `/api/users`.
 
 Routes (status and body must match exactly):
 
-| Route | Guard | Behaviour |
-| --- | --- | --- |
-| `GET /api/users` | admin | 200 `[]User` |
-| `GET /api/users/me` | any session | 200 `User` |
-| `POST /api/users` | admin | validate `NewUser` (400 text); existing username → 400 JSON `{"success":false,"message":"Username is already taken."}`; else 201 `User` with role `user` |
-| `PUT /api/users/{userId}` | admin or self | validate `Profile` (400 text) before lookup; unknown id → 404 JSON `{"message":"User not found"}`; 200 updated `User` |
-| `PUT /api/users/{userId}/password` | admin or self | body `{"password"}` non-empty else 400 `Password is required`; 404 as above; 200 `{"message":"Password updated successfully"}` |
-| `PUT /api/users/{userId}/token` | admin or self | 404 as above; 200 `{"apiToken":"<new>"}` |
-| `DELETE /api/users/{userId}` | admin | 404 as above; admin target → 400 JSON `{"message":"Cannot delete an admin user."}`; 200 `{"message":"User deleted successfully"}` |
+| Route                              | Guard         | Behaviour                                                                                                                                                |
+| ---------------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/users`                   | admin         | 200 `[]User`                                                                                                                                             |
+| `GET /api/users/me`                | any session   | 200 `User`                                                                                                                                               |
+| `POST /api/users`                  | admin         | validate `NewUser` (400 text); existing username → 400 JSON `{"success":false,"message":"Username is already taken."}`; else 201 `User` with role `user` |
+| `PUT /api/users/{userId}`          | admin or self | validate `Profile` (400 text) before lookup; unknown id → 404 JSON `{"message":"User not found"}`; 200 updated `User`                                    |
+| `PUT /api/users/{userId}/password` | admin or self | body `{"password"}` non-empty else 400 `Password is required`; 404 as above; 200 `{"message":"Password updated successfully"}`                           |
+| `PUT /api/users/{userId}/token`    | admin or self | 404 as above; 200 `{"apiToken":"<new>"}`                                                                                                                 |
+| `DELETE /api/users/{userId}`       | admin         | 404 as above; admin target → 400 JSON `{"message":"Cannot delete an admin user."}`; 200 `{"message":"User deleted successfully"}`                        |
 
 - [ ] **Step 1: Write failing tests** in `userapi_test.go`, one per table row (happy path plus each listed error), plus:
   - `TestDeleteUserCascadesSessions`: create a session for alice, delete alice → `SELECT count(*) FROM sessions WHERE user_id = ?` is 0.
@@ -269,10 +282,12 @@ Routes (status and body must match exactly):
 ### Task 7: TorBox key validation + config API
 
 **Files:**
+
 - Create: `src/server-go/internal/torbox/torbox.go`, `torbox_test.go`, `src/server-go/internal/config/config.go`, `store.go`, `handlers.go`, `config_test.go`
 - Spec: `src/server/app/config/*.ts`, `src/server/schemas/config.schema.ts`, `src/server/utils/https.ts`, `src/server/app/torbox/torbox.service.ts` (`validateKey`, `request`)
 
 **Interfaces:**
+
 - Consumes: `user.Store.Create` with a `*sql.Tx`, `auth.Auth`, `httpx`.
 - Produces:
   - `torbox.Client{ BaseURL string; HTTP *http.Client }` with `ValidateKey(ctx, key string) (bool, error)`: `GET {BaseURL}/v1/api/user/me` with `Authorization: Bearer <key>`, 10 s timeout. `success: true` → true; status 401 or `error` in `BAD_TOKEN`, `NO_AUTH` → false; anything else (network error, 5xx) → `*httpx.Error` 502 `Could not reach TorBox to verify the API key.`
@@ -285,12 +300,12 @@ Routes (status and body must match exactly):
 
 Routes:
 
-| Route | Guard | Behaviour |
-| --- | --- | --- |
-| `GET /api/config/is-configured` | none | 200 `{"isConfigured":bool}` |
-| `GET /api/config` | any session | no config → 404 empty; else 200 `Config` |
-| `POST /api/config` | none | config exists → 400 text `Config already exists.`; validate; admin username taken → 400 text `Username is already taken.`; torbox target → key check (missing 400 `TorBox API key is required.`, invalid 400 `Invalid TorBox API key.`); 201 `{"message":"Setup completed successfully."}` |
-| `PUT /api/config` | admin | no config → 404 text `Addon configuration is missing.`; validate; torbox key check using request key or stored key; 200 updated `Config` |
+| Route                           | Guard       | Behaviour                                                                                                                                                                                                                                                                                  |
+| ------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /api/config/is-configured` | none        | 200 `{"isConfigured":bool}`                                                                                                                                                                                                                                                                |
+| `GET /api/config`               | any session | no config → 404 empty; else 200 `Config`                                                                                                                                                                                                                                                   |
+| `POST /api/config`              | none        | config exists → 400 text `Config already exists.`; validate; admin username taken → 400 text `Username is already taken.`; torbox target → key check (missing 400 `TorBox API key is required.`, invalid 400 `Invalid TorBox API key.`); 201 `{"message":"Setup completed successfully."}` |
+| `PUT /api/config`               | admin       | no config → 404 text `Addon configuration is missing.`; validate; torbox key check using request key or stored key; 200 updated `Config`                                                                                                                                                   |
 
 `GET /api/config/issues` is out of scope (needs nCore, Phase 2).
 
@@ -313,10 +328,12 @@ Routes:
 ### Task 8: Wire it up, logging, CI
 
 **Files:**
+
 - Create: `src/server-go/internal/logging/logging.go`, `logging_test.go`
 - Modify: `src/server-go/internal/env/env.go`, `env_test.go`, `src/server-go/main.go`, `router.go`, `router_test.go`, `src/server-go/README.md`, `.github/workflows/ci.yml`
 
 **Interfaces:**
+
 - Consumes: everything above.
 - Produces:
   - `func logging.New(level string, w io.Writer) *slog.Logger` — text handler; `warn` → `slog.LevelWarn`, `fatal` → `slog.LevelError + 4`.
