@@ -35,16 +35,31 @@ print(json.dumps(data, sort_keys=True, indent=2, ensure_ascii=False))
 '
 }
 
-# fetch <base> <path> <outfile>: normalized body, or an error on stderr.
+# redact replaces every occurrence of the token on stdin with ***.
+redact() {
+  python3 -I -c '
+import sys
+t = sys.argv[1]
+data = sys.stdin.read()
+sys.stdout.write(data.replace(t, "***") if t else data)
+' "$token"
+}
+
+# fetch <base> <path> <display-path> <outfile>: normalized body, or an error on
+# stderr. Only the display path (token redacted) is ever printed.
 fetch() {
-  local base=$1 path=$2 out=$3 code
-  code=$(curl -sS -o "$out.raw" -w '%{http_code}' "$base$path") || return 1
+  local base=$1 path=$2 shown=$3 out=$4 code
+  if ! code=$(curl -sS -o "$out.raw" -w '%{http_code}' "$base$path" 2>"$out.err"); then
+    redact <"$out.err" >&2
+    echo "request failed: $base$shown" >&2
+    return 1
+  fi
   if [ "$code" != 200 ]; then
-    echo "HTTP $code from $base$path" >&2
+    echo "HTTP $code from $base$shown" >&2
     return 1
   fi
   normalize <"$out.raw" >"$out" || {
-    echo "invalid JSON from $base$path" >&2
+    echo "invalid JSON from $base$shown" >&2
     return 1
   }
 }
@@ -59,7 +74,8 @@ for arg in "$@"; do
     continue
   fi
   path="/api/auth/$token/stream/$type/${id//:/%3A}.json"
-  if ! fetch "$ts" "$path" "$tmp/ts.json" || ! fetch "$go" "$path" "$tmp/go.json"; then
+  shown="/api/auth/***/stream/$type/${id//:/%3A}.json"
+  if ! fetch "$ts" "$path" "$shown" "$tmp/ts.json" || ! fetch "$go" "$path" "$shown" "$tmp/go.json"; then
     echo "ERROR $arg"
     status=1
     continue
