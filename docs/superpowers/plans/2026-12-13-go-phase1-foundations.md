@@ -4,9 +4,9 @@
 
 **Goal:** The Go server in `src/server-go` opens the same SQLite database as the TS server and serves the auth, user and config API with the same paths, status codes and JSON shapes.
 
-**Architecture:** One `database/sql` handle on pure-Go SQLite, migrated by a small Drizzle-compatible migrator that reads and writes Drizzle's own `__drizzle_migrations` table, so the TS and Go servers can open the same `sna.db` during testing. Domain packages under `internal/` own their SQL and types; HTTP handlers are plain `http.Handler`s mounted on the chi router in `router.go`.
+**Architecture:** One `database/sql` handle on pure-Go SQLite, migrated by goose from a baseline migration that matches the schema the TS server's Drizzle migrations end at. Existing databases are adopted in place: the Go server checks that every Drizzle migration was applied, then goose records the baseline; Drizzle's `__drizzle_migrations` table is left untouched and never written to. Domain packages under `internal/` own their SQL and types; HTTP handlers are plain `http.Handler`s mounted on the chi router in `router.go`.
 
-**Tech Stack:** Go 1.27.5, `github.com/go-chi/chi/v5`, `github.com/go-chi/cors`, `modernc.org/sqlite`, `golang.org/x/crypto/bcrypt`, `github.com/robfig/cron/v3` (cron validation only), `log/slog`.
+**Tech Stack:** Go 1.27.5, `github.com/go-chi/chi/v5`, `github.com/pressly/goose/v3`, `github.com/go-chi/cors`, `modernc.org/sqlite`, `golang.org/x/crypto/bcrypt`, `github.com/robfig/cron/v3` (cron validation only), `log/slog`.
 
 **Spec:** Planning doc "Go server rewrite plan" (https://claude.ai/artifact/VYdYZE2AQtSawiBCAXJzax), Phase 1. The TS sources named in each task are the behavioural spec: when this plan and the TS code disagree on a status, message or column format, the TS code wins.
 
@@ -17,6 +17,7 @@
 - No cgo: the SQLite driver is `modernc.org/sqlite` (driver name `"sqlite"`).
 - Plain `database/sql` with hand-written SQL. No ORM, no sqlc (decided for Phase 1; revisit if the SQL grows).
 - Database file: `<ADDON_DIR>/config/sna.db`; create the `config` dir if missing.
+- Migrations: goose only, version table `goose_db_version`. The Go server never reads Drizzle migration files and never writes `__drizzle_migrations`.
 - Open with `_pragma=foreign_keys(1)` and `_pragma=busy_timeout(5000)`, and `db.SetMaxOpenConns(1)` (better-sqlite3 has foreign keys on; one connection avoids `SQLITE_BUSY`).
 - Column encodings (must match Drizzle exactly):
   - `users.token_rotated_at`: integer **unix seconds**.
@@ -33,8 +34,8 @@
 
 ## Review Focus
 
-1. A `sna.db` created and migrated by the TS server is opened by the Go server: no migration re-runs, every row reads back correctly. (Task 3)
-2. A fresh database migrated by Go is later opened by the TS server: Drizzle must see all migrations as applied (same `name` per row). (Task 2)
+1. A `sna.db` created and migrated by the TS server is opened by the Go server: the schema is unchanged, every row reads back correctly. (Task 3)
+2. A database last migrated by an older TS release (some Drizzle migrations missing) fails fast with an upgrade message instead of half-migrating. (Task 2)
 3. An existing user logs in with a password hashed by bcryptjs, and a session cookie issued by the TS server still authenticates. (Tasks 4, 5)
 4. Deleting a user removes their sessions (foreign keys must actually be on). (Task 6)
 5. Malformed JSON, unknown enum values, empty `preferredResolutions`, or a bad cron string return `400`, never `500`. (Tasks 6, 7)
@@ -51,8 +52,9 @@ src/server-go/
   internal/logging/logging.go   slog setup
   internal/httpx/httpx.go       error type, JSON/text writers, Handle adapter, DecodeJSON
   internal/db/db.go             Open (pragmas, pool), path helper
-  internal/db/migrate.go        Drizzle-compatible migrator
-  internal/db/migrations/…      byte-identical copies of src/server/db/migrations/*/migration.sql
+  internal/db/migrate.go        goose runner
+  internal/db/legacy.go         check that an existing Drizzle-migrated DB is fully up to date
+  internal/db/migrations/       goose migrations, starting with 00001_baseline.sql
   internal/db/testdata/drizzle.db           fixture created by the TS stack
   internal/db/testdata/gen-drizzle-fixture.mts  script that regenerates it
   internal/user/                User model, enums, store, passwords, tokens
@@ -95,36 +97,37 @@ src/server-go/
 
 ---
 
-### Task 2: Database open + Drizzle-compatible migrator
+### Task 2: Database open + goose migrations
 
 **Files:**
-- Create: `src/server-go/internal/db/db.go`, `src/server-go/internal/db/migrate.go`, `src/server-go/internal/db/db_test.go`, `src/server-go/internal/db/migrations/<name>/migration.sql` (copy all 9 from `src/server/db/migrations`, `.sql` only, byte-identical)
-- Spec: `node_modules/drizzle-orm` `migrator.js`, `migrator.utils.js`, `sqlite-core/async/session.js` (`migrateSync`)
+- Create: `src/server-go/internal/db/db.go`, `migrate.go`, `legacy.go`, `db_test.go`, `src/server-go/internal/db/migrations/00001_baseline.sql`
+- Spec: the end state of `src/server/db/migrations/*/migration.sql` (read them in order; later files rename, rebuild and alter earlier tables)
 
 **Interfaces:**
 - Produces:
   - `func Open(ctx context.Context, path string) (*sql.DB, error)` — opens with the Global Constraints pragmas and pool size, then runs `Migrate`. `path == ":memory:"` gives an in-memory DB.
   - `func PathFor(addonDir string) string` → `<addonDir>/config/sna.db`, creating the dir.
-  - `func Migrate(ctx context.Context, db *sql.DB) error`
-  - `var Migrations fs.FS` — `//go:embed migrations`.
+  - `func Migrate(ctx context.Context, db *sql.DB) error` — runs `checkLegacyDrizzle`, then goose `Up`.
+  - `var drizzleMigrations = []string{…}` in `legacy.go`: the 9 Drizzle folder names, in order.
+  - `func checkLegacyDrizzle(ctx context.Context, db *sql.DB) error`
 
-Migrator behaviour (copy of Drizzle's, decide nothing new):
-- Migration list = subdirectories of `migrations` that contain `migration.sql`, sorted by name (byte order).
-- Table `__drizzle_migrations`: `CREATE TABLE IF NOT EXISTS "__drizzle_migrations" (id INTEGER PRIMARY KEY, hash text NOT NULL, created_at numeric, name text, applied_at TEXT)`.
-- If the table exists but has no `name` column (pre-1.0 Drizzle), return an error: `database was created by an older server version; start the TypeScript server once to upgrade it`.
-- Pending = migrations whose `name` is not in the table.
-- In one transaction (`BEGIN` … `COMMIT`, rollback on error): for each pending migration, split the file on `--> statement-breakpoint`, execute each non-blank chunk, then insert `(hash, created_at, name, applied_at)` where `hash` = hex SHA-256 of the whole file, `created_at` = first 14 chars of the name parsed as `YYYYMMDDHHMMSS` UTC in **milliseconds**, `applied_at` = `time.Now().UTC().Format("2006-01-02T15:04:05.000Z")`.
+Behaviour:
+- goose v3 Provider API (`goose.NewProvider(goose.DialectSQLite3, db, fsys)`) over `//go:embed migrations/*.sql`. Default version table `goose_db_version`. Never touch `__drizzle_migrations`.
+- `00001_baseline.sql` creates the schema the 9 Drizzle migrations end at: tables `configuration`, `users`, `sessions`, `torrents`, `users_torrents`, `torbox_torrents` and index `users_username_unique`, with the same columns, types, `NOT NULL`, defaults, primary keys and foreign keys (incl. `ON DELETE CASCADE`). Every statement uses `IF NOT EXISTS`, so on a database the TS server already migrated it changes nothing. There is no `users.token` unique index (no Drizzle migration creates one, even though `schema.ts` declares it). The `-- +goose Down` section is empty: the baseline cannot be rolled back.
+- `checkLegacyDrizzle`: if `__drizzle_migrations` does not exist, return nil. If it has no `name` column, or any name in `drizzleMigrations` is missing from it, return an error that contains `update to the latest TypeScript server version, start it once, then start this server again`.
 
 - [ ] **Step 1: Write failing tests** in `db_test.go`:
-  - `TestMigrationsMatchTSServer`: walks `../../../server/db/migrations/*/migration.sql` and asserts each file exists under `migrations/` with identical bytes, and that the two sets of names are equal.
-  - `TestMigrateFreshDB`: `Open(ctx, ":memory:")`; tables `configuration`, `users`, `sessions`, `torrents`, `users_torrents`, `torbox_torrents` exist; `device_tokens` does not; `__drizzle_migrations` has 9 rows whose `name`s equal the folder names and whose `hash` for `20241215160334_setup-db` equals the SHA-256 of that file; `created_at` for that row is `1734278614000`.
-  - `TestMigrateIsIdempotent`: calling `Migrate` twice leaves 9 rows.
+  - `TestDrizzleMigrationListMatchesTSServer`: the folder names under `../../../server/db/migrations` equal `drizzleMigrations` (fails when `main` adds a TS migration that has not been ported).
+  - `TestMigrateFreshDB`: `Open(ctx, ":memory:")`; the six tables exist; `device_tokens` and `__drizzle_migrations` do not; goose reports version 1.
+  - `TestMigrateIsIdempotent`: `Migrate` twice → still version 1, no error.
   - `TestForeignKeysOn`: `PRAGMA foreign_keys` returns 1.
-  - `TestLegacyMigrationTableRejected`: in-memory DB with `CREATE TABLE "__drizzle_migrations" (id INTEGER PRIMARY KEY, hash text NOT NULL, created_at numeric)` → `Migrate` returns an error containing `older server version`.
+  - `TestLegacyDrizzleComplete`: create `__drizzle_migrations (id INTEGER PRIMARY KEY, hash text NOT NULL, created_at numeric, name text, applied_at TEXT)` holding all 9 names → `Migrate` succeeds and the Drizzle table still has exactly those 9 rows.
+  - `TestLegacyDrizzleIncomplete`: same with the last name missing → error contains `update to the latest TypeScript server version`, and `goose_db_version` does not exist.
+  - `TestLegacyDrizzleNoNameColumn`: table without `name` → same error.
 - [ ] **Step 2:** `go test ./internal/db/` → FAIL.
-- [ ] **Step 3:** Copy the migration files (`cp`, never retype), then implement `db.go` and `migrate.go`. Add `modernc.org/sqlite`.
+- [ ] **Step 3:** Implement. Add `github.com/pressly/goose/v3` and `modernc.org/sqlite`.
 - [ ] **Step 4:** `go test ./internal/db/` → PASS.
-- [ ] **Step 5: Commit** `feat(server-go): open SQLite and run Drizzle-compatible migrations`.
+- [ ] **Step 5: Commit** `feat(server-go): open SQLite and run goose migrations`.
 
 ---
 
@@ -141,11 +144,13 @@ Migrator behaviour (copy of Drizzle's, decide nothing new):
   - a session for `alice` created from token `alicesessiontoken000000000000000`, expiring `2099-01-01T00:00:00Z`
   - configuration row: `localIp` `192.168.1.10`, `remoteUrl` NULL, `deleteAfterHitnrun` true, cron `0 3 * * *`, `downloadTarget` `local`, `torboxApiKey` NULL
 
-The script uses the **real TS stack** so encodings come from Drizzle, not from us: `better-sqlite3` + `drizzle-orm/better-sqlite3` `migrate()` with `src/server/db/migrations`, the tables from `src/server/db/schema.ts`, `bcryptjs.hashSync(pw, 10)`, and the TS `createSession` logic (SHA-256 hex id). Write rows through Drizzle's query builder (not raw SQL), with `token_rotated_at: new Date()`. It writes to the path given as its first argument. Extension `.mts` keeps it out of the root `tsc`/lint globs. Run it from the repo root with `node --import tsx/esm src/server-go/internal/db/testdata/gen-drizzle-fixture.mts src/server-go/internal/db/testdata/drizzle.db`. If importing `schema.ts` fails on the `@server/*` path aliases, define the six tables inline in the script with the same Drizzle column definitions.
+The script uses the **real TS stack** so the schema and encodings come from Drizzle, not from us: `better-sqlite3` + `drizzle-orm/better-sqlite3` `migrate()` with `src/server/db/migrations`, the tables from `src/server/db/schema.ts`, `bcryptjs.hashSync(pw, 10)`, and the TS `createSession` logic (SHA-256 hex id). Write rows through Drizzle's query builder (not raw SQL), with `token_rotated_at: new Date()`. It writes to the path given as its first argument. Extension `.mts` keeps it out of the root `tsc`/lint globs. Run it from the repo root with `node --import tsx/esm src/server-go/internal/db/testdata/gen-drizzle-fixture.mts src/server-go/internal/db/testdata/drizzle.db`. If importing `schema.ts` fails on the `@server/*` path aliases, define the six tables inline in the script with the same Drizzle column definitions.
 
-- [ ] **Step 1: Write failing test** `TestFixtureNeedsNoMigrations` in `db_test.go`: copy `testdata/drizzle.db` to `t.TempDir()`, `Open` it, assert `__drizzle_migrations` still has exactly 9 rows (none added) and `SELECT count(*) FROM users` = 2.
-- [ ] **Step 2:** `go test ./internal/db/ -run Fixture` → FAIL (fixture missing).
-- [ ] **Step 3:** Write the script and `testdata/README.md` (what it contains, the regenerate command), then run it.
+- [ ] **Step 1: Write failing tests** in `db_test.go`:
+  - `TestBaselineMatchesDrizzleSchema`: for each of the six tables, compare `PRAGMA table_info`, `PRAGMA index_list` (+ `index_info` per index, ignoring auto-index names) and `PRAGMA foreign_key_list` between a temp copy of the fixture (read before `Migrate`, opened with plain `sql.Open`) and a fresh `Open(ctx, ":memory:")`. Default values are compared as SQL text; normalise only quoting and case.
+  - `TestFixtureAdopted`: `Open` a temp copy of the fixture → no error, goose version 1, `__drizzle_migrations` still has 9 rows, `SELECT count(*) FROM users` = 2.
+- [ ] **Step 2:** `go test ./internal/db/ -run 'Fixture|Baseline'` → FAIL (fixture missing).
+- [ ] **Step 3:** Write the script and `testdata/README.md` (what it contains, the regenerate command), then run it. If `TestBaselineMatchesDrizzleSchema` fails, fix `00001_baseline.sql`, never the fixture.
 - [ ] **Step 4:** `go test ./internal/db/` → PASS.
 - [ ] **Step 5: Commit** `test(server-go): add Drizzle-created fixture database`.
 
