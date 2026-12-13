@@ -35,6 +35,9 @@ importers:
       '@oslojs/encoding':
         specifier: ^1.1.0
         version: 1.1.0
+      '@torbox/torbox-api':
+        specifier: ^9.4.2026120901
+        version: 9.4.2026120901
       '@vite-fullstack/hono':
         specifier: ^0.1.2
         version: 0.1.2(@hono/node-server@2.1.11(hono@4.13.20))(hono@4.13.20)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.15)(yaml@2.9.1))
@@ -2374,6 +2377,10 @@ packages:
   '@thaunknown/thirty-two@1.0.6':
     resolution: {integrity: sha512-Uz2kFb0cNeHg7hds8BtI/umcwzaSMUdbkeQgZrIZQbp3gWRFjrvrvBHNEB6SQYChVxC3rWHovKx1Ya/vSRRMYA==}
     engines: {node: '>=0.2.6'}
+
+  '@torbox/torbox-api@9.4.2026120901':
+    resolution: {integrity: sha512-044z35YQHCuXX12HNFNziQbuNY8nqkDzVMo7oFmN3NDXh6BGCUvBPfpW3SaAfYMq+MrGECMu9NzLw+cWfmLZLg==}
+    engines: {node: '>=20'}
 
   '@tybys/wasm-util@0.10.5':
     resolution: {integrity: sha512-dOGOPxlaNV+G046mZzN+9C0dAcQZeSKcXiVaM0TYy/LM4ttTmgSBDxYfovcYI8Em3+eAbiAYpvWLOv8+ZVRJKA==}
@@ -6750,6 +6757,8 @@ snapshots:
   '@thaunknown/thirty-two@1.0.6':
     dependencies:
       uint8-util: 2.3.2
+
+  '@torbox/torbox-api@9.4.2026120901': {}
 
   '@tybys/wasm-util@0.10.5':
     dependencies:

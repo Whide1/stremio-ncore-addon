@@ -34,6 +34,7 @@
     "@logtape/pretty": "^2.4.2",
     "@oslojs/crypto": "^1.0.1",
     "@oslojs/encoding": "^1.1.0",
+    "@torbox/torbox-api": "^9.4.2026120901",
     "@vite-fullstack/hono": "^0.1.2",
     "bcryptjs": "^3.0.3",
     "better-sqlite3": "^13.2.0",
