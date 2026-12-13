@@ -1,0 +1,104 @@
+package httpx
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func serve(h HandlerFunc) *httptest.ResponseRecorder {
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	Handle(h).ServeHTTP(rec, req)
+	return rec
+}
+
+func TestHandleHTTPError(t *testing.T) {
+	rec := serve(func(w http.ResponseWriter, r *http.Request) error {
+		return Errorf(401, "Incorrect credentials")
+	})
+	if rec.Code != 401 {
+		t.Fatalf("status = %d, want 401", rec.Code)
+	}
+	if got := rec.Body.String(); got != "Incorrect credentials" {
+		t.Fatalf("body = %q, want %q", got, "Incorrect credentials")
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/plain") {
+		t.Fatalf("content type = %q, want text/plain", ct)
+	}
+}
+
+func TestHandleEmptyMessage(t *testing.T) {
+	rec := serve(func(w http.ResponseWriter, r *http.Request) error {
+		return &Error{Status: 401}
+	})
+	if rec.Code != 401 {
+		t.Fatalf("status = %d, want 401", rec.Code)
+	}
+	if rec.Body.Len() != 0 {
+		t.Fatalf("body = %q, want empty", rec.Body.String())
+	}
+}
+
+func TestHandleWrappedError(t *testing.T) {
+	rec := serve(func(w http.ResponseWriter, r *http.Request) error {
+		return fmt.Errorf("x: %w", Errorf(404, "nope"))
+	})
+	if rec.Code != 404 {
+		t.Fatalf("status = %d, want 404", rec.Code)
+	}
+	if got := rec.Body.String(); got != "nope" {
+		t.Fatalf("body = %q, want %q", got, "nope")
+	}
+}
+
+func TestHandleUnknownError(t *testing.T) {
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	rec := serve(func(w http.ResponseWriter, r *http.Request) error {
+		return errors.New("boom")
+	})
+	if rec.Code != 500 {
+		t.Fatalf("status = %d, want 500", rec.Code)
+	}
+	if got := rec.Body.String(); got != "boom" {
+		t.Fatalf("body = %q, want %q", got, "boom")
+	}
+}
+
+func TestDecodeJSONMalformed(t *testing.T) {
+	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"a":`))
+	var dst struct {
+		A string `json:"a"`
+	}
+	err := DecodeJSON(req, &dst)
+	var he *Error
+	if !errors.As(err, &he) {
+		t.Fatalf("err = %v (%T), want *Error", err, err)
+	}
+	if he.Status != 400 {
+		t.Fatalf("status = %d, want 400", he.Status)
+	}
+}
+
+func TestDecodeJSONWrongType(t *testing.T) {
+	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"a":1}`))
+	var dst struct {
+		A string `json:"a"`
+	}
+	err := DecodeJSON(req, &dst)
+	var he *Error
+	if !errors.As(err, &he) {
+		t.Fatalf("err = %v (%T), want *Error", err, err)
+	}
+	if he.Status != 400 {
+		t.Fatalf("status = %d, want 400", he.Status)
+	}
+}
