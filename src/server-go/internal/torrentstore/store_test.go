@@ -99,6 +99,7 @@ type fakeNcore struct {
 	urls      atomic.Int32
 	downloads atomic.Int32
 	gate      chan struct{} // when set, Download waits for it to close
+	panics    atomic.Bool   // Download panics while set
 }
 
 func newFakeNcore() *fakeNcore { return &fakeNcore{torrents: map[string][]byte{}} }
@@ -120,6 +121,9 @@ func (f *fakeNcore) SeedRequiredInfoHashes(context.Context) ([]string, error) {
 
 func (f *fakeNcore) Download(ctx context.Context, url string) ([]byte, *torrentfile.Details, error) {
 	f.downloads.Add(1)
+	if f.panics.Load() {
+		panic("nCore parser exploded")
+	}
 	if f.gate != nil {
 		select {
 		case <-f.gate:
@@ -365,6 +369,29 @@ func TestGetOrAddFailureIsNotCached(t *testing.T) {
 	e.nc.add("123", fx.torrent)
 	if _, err := e.store.GetOrAdd(ctx, adminID, "tt1", media.Movie, "123", fx.infoHash); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A panic in the detached add must reach the callers as an error, not crash
+// the process or leave them waiting, and must not be cached.
+func TestGetOrAddPanicBecomesError(t *testing.T) {
+	e := newEnv(t)
+	logs := captureLogs(t)
+	fx := firstMovie(t)
+	e.nc.add("1", fx.torrent)
+	e.nc.panics.Store(true)
+
+	_, err := e.store.GetOrAdd(context.Background(), adminID, "tt1", media.Movie, "1", fx.infoHash)
+	if err == nil || !strings.Contains(err.Error(), "internal error: nCore parser exploded") {
+		t.Fatalf("err = %v", err)
+	}
+	if out := logs.String(); !strings.Contains(out, "level=ERROR") || !strings.Contains(out, "nCore parser exploded") {
+		t.Fatalf("logs = %q", out)
+	}
+
+	e.nc.panics.Store(false)
+	if _, err := e.store.GetOrAdd(context.Background(), adminID, "tt1", media.Movie, "1", fx.infoHash); err != nil {
+		t.Fatalf("later GetOrAdd: %v", err)
 	}
 }
 

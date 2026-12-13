@@ -80,13 +80,21 @@ func (s *Store) Ensure(ctx context.Context, infoHash, sourceID string) (*torbox.
 		c = &ensureCall{done: make(chan struct{})}
 		s.pending[infoHash] = c
 		go func() {
+			// Runs last: whatever happens, the callers get a result and
+			// later calls start afresh.
+			defer func() {
+				if r := recover(); r != nil {
+					c.t, c.err = nil, fmt.Errorf("internal error: %v", r)
+					slog.Error("Getting torrent onto TorBox panicked", "info_hash", infoHash, "error", c.err)
+				}
+				s.mu.Lock()
+				delete(s.pending, infoHash)
+				s.mu.Unlock()
+				close(c.done)
+			}()
 			rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), ensureTimeout)
 			defer cancel()
 			c.t, c.err = s.resolve(rctx, infoHash, sourceID)
-			s.mu.Lock()
-			delete(s.pending, infoHash)
-			s.mu.Unlock()
-			close(c.done)
 		}()
 	}
 	s.mu.Unlock()

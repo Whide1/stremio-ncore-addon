@@ -38,6 +38,7 @@ var torrentBytes = []byte("torrent-file")
 
 type fakeNcore struct {
 	urls, downloads atomic.Int32
+	panics          atomic.Bool // Download panics while set
 }
 
 func (f *fakeNcore) TorrentURLByID(_ context.Context, id string) (string, error) {
@@ -49,6 +50,9 @@ func (f *fakeNcore) SeedRequiredInfoHashes(context.Context) ([]string, error) { 
 
 func (f *fakeNcore) Download(_ context.Context, url string) ([]byte, *torrentfile.Details, error) {
 	f.downloads.Add(1)
+	if f.panics.Load() {
+		panic("nCore parser exploded")
+	}
 	if url != "https://ncore.test/"+sourceID {
 		return nil, nil, errors.New("unexpected url " + url)
 	}
@@ -456,6 +460,45 @@ func TestEnsureFailureIsNotCached(t *testing.T) {
 	if _, err := e.store.Ensure(context.Background(), infoHash, sourceID); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// A panic in the detached Ensure must reach the callers as an error, not
+// crash the process or leave them waiting, and must not be cached.
+func TestEnsurePanicBecomesError(t *testing.T) {
+	e := newEnv(t)
+	var buf bytes.Buffer
+	var mu sync.Mutex
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(lockedWriter{&mu, &buf}, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+	e.nc.panics.Store(true)
+
+	_, err := e.store.Ensure(context.Background(), infoHash, sourceID)
+	if err == nil || !strings.Contains(err.Error(), "internal error: nCore parser exploded") {
+		t.Fatalf("err = %v", err)
+	}
+	mu.Lock()
+	logs := buf.String()
+	mu.Unlock()
+	if !strings.Contains(logs, "level=ERROR") || !strings.Contains(logs, "nCore parser exploded") || strings.Contains(logs, apiKey) {
+		t.Fatalf("logs = %q", logs)
+	}
+
+	e.nc.panics.Store(false)
+	if _, err := e.store.Ensure(context.Background(), infoHash, sourceID); err != nil {
+		t.Fatalf("later Ensure: %v", err)
+	}
+}
+
+type lockedWriter struct {
+	mu *sync.Mutex
+	w  io.Writer
+}
+
+func (l lockedWriter) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(p)
 }
 
 func TestAPIKeyMissing(t *testing.T) {

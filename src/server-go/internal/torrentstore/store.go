@@ -128,13 +128,21 @@ func (s *Store) GetOrAdd(ctx context.Context, userID int64, imdbID string, t med
 			c = &addCall{done: make(chan struct{})}
 			s.pending[infoHash] = c
 			go func() {
+				// Runs last: whatever happens, the callers get a result
+				// and later calls start afresh.
+				defer func() {
+					if r := recover(); r != nil {
+						c.t, c.err = nil, fmt.Errorf("internal error: %v", r)
+						slog.Error("Adding torrent panicked", "info_hash", infoHash, "error", c.err)
+					}
+					s.mu.Lock()
+					delete(s.pending, infoHash)
+					s.mu.Unlock()
+					close(c.done)
+				}()
 				actx, cancel := context.WithTimeout(context.WithoutCancel(ctx), addTimeout)
 				defer cancel()
 				c.t, c.err = s.add(actx, userID, imdbID, t, sourceID, infoHash)
-				s.mu.Lock()
-				delete(s.pending, infoHash)
-				s.mu.Unlock()
-				close(c.done)
 			}()
 		}
 		s.mu.Unlock()
