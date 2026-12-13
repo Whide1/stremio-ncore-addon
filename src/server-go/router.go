@@ -9,6 +9,7 @@ import (
 
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/auth"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/config"
+	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/manifest"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/ncore"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/stream"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/torbox"
@@ -45,8 +46,10 @@ func newRouter(d Deps) http.Handler {
 		d.Auth.Routes(r)
 		r.Route("/users", userapi.Routes(d.Auth, d.Users))
 		config.Routes(d.Auth, d.Config, d.Torbox, nil)(r)
+		config.IssuesRoute(d.Auth, d.Config, d.Torbox, d.Ncore)(r)
 		stream.Routes(d.Auth, d.Config, d.Ncore, d.Torbox, d.Cinemeta)(r)
 	})
+	manifest.Routes(d.Auth, d.Config)(r)
 
 	return r
 }

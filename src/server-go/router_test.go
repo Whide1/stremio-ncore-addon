@@ -119,3 +119,17 @@ func TestStreamListMounted(t *testing.T) {
 		t.Fatalf("status = %d, want 401", rec.Code)
 	}
 }
+
+func TestManifestAndIssuesMounted(t *testing.T) {
+	h := testRouter(t)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/manifest.json", nil))
+	if rec.Code != http.StatusInternalServerError || strings.TrimSpace(rec.Body.String()) != "Server configuration missing" {
+		t.Errorf("manifest: %d %q", rec.Code, rec.Body)
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/config/issues", nil))
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("issues: %d", rec.Code)
+	}
+}
