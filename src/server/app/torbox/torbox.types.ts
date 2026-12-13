@@ -15,13 +15,6 @@ export type TorboxTorrent = {
   files: TorboxFile[];
 };
 
-export type TorboxResponse<T> = {
-  success: boolean;
-  error?: string | null;
-  detail?: string;
-  data: T;
-};
-
 export type TorboxApiFile = {
   id: number;
   name: string;

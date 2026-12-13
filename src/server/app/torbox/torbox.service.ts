@@ -2,16 +2,17 @@ import { env } from '@server/env';
 import { logger } from '@server/logger';
 import { HttpStatusCode } from '@server/types/http';
 import { AppError } from '@server/utils/errors';
-import { fetch, FormData } from 'undici';
+import { TorBox, TorBoxError, type FetchAPI } from '@torbox/torbox-api';
+import { fetch } from 'undici';
 
-import type { TorboxApiTorrent, TorboxResponse, TorboxTorrent } from './torbox.types';
+import type { TorboxApiTorrent, TorboxTorrent } from './torbox.types';
 
 const CHECK_CACHED_CHUNK_SIZE = 100;
 const DEFAULT_TIMEOUT_MS = 10_000;
 const DEFAULT_UPLOAD_TIMEOUT_MS = 30_000;
 // Errors TorBox uses when the token itself is bad (as opposed to TorBox being unavailable)
 const INVALID_KEY_ERRORS = new Set(['BAD_TOKEN', 'NO_AUTH']);
-// TorBox reports a missing item with this error code (sometimes with success: true)
+// TorBox reports a missing item with this error code
 const ITEM_NOT_FOUND_ERRORS = new Set(['ITEM_NOT_FOUND', 'NOT_OWNER']);
 
 function mapTorrent(torrent: TorboxApiTorrent): TorboxTorrent {
@@ -31,6 +32,16 @@ function mapTorrent(torrent: TorboxApiTorrent): TorboxTorrent {
   };
 }
 
+// Logs each request without the token query param, then delegates to undici's fetch.
+// undici's fetch and the global fetch types differ slightly, so the SDK boundary is cast.
+const loggingFetch = ((input: string | URL | Request, init?: RequestInit) => {
+  const loggable = new URL(String(input));
+  loggable.searchParams.delete('token');
+  logger.debug(`TorBox request: ${init?.method ?? 'GET'} ${loggable.toString()}`);
+  const response = fetch(String(input), init as unknown as Parameters<typeof fetch>[1]);
+  return response as unknown as ReturnType<FetchAPI>;
+}) as FetchAPI;
+
 export class TorboxService {
   private timeoutMs: number;
   private uploadTimeoutMs: number;
@@ -43,98 +54,65 @@ export class TorboxService {
     this.uploadTimeoutMs = uploadTimeoutMs;
   }
 
-  private isItemNotFound(body: TorboxResponse<unknown>): boolean {
+  private client(apiKey: string, timeoutMs = this.timeoutMs): TorBox {
+    return new TorBox({
+      apiKey,
+      baseUrl: env.TORBOX_API_URL,
+      timeoutMs,
+      // The SDK retries 429/503 by default. Retries would add seconds to stream requests, so keep the old behaviour.
+      maxRetries: 0,
+      fetch: loggingFetch,
+    });
+  }
+
+  private isItemNotFound(error: unknown): boolean {
     return (
-      (body.success && body.data == null) ||
-      (body.error != null && ITEM_NOT_FOUND_ERRORS.has(body.error))
+      error instanceof TorBoxError &&
+      error.error != null &&
+      ITEM_NOT_FOUND_ERRORS.has(error.error)
     );
   }
 
-  private async request<T>(
-    apiKey: string,
-    path: string,
-    {
-      query = {},
-      init = {},
-      timeoutMs = this.timeoutMs,
-    }: {
-      query?: Record<string, string>;
-      init?: { method?: string; body?: FormData };
-      timeoutMs?: number;
-    } = {},
-  ): Promise<{ status: number; body: TorboxResponse<T> }> {
-    const url = new URL(path, env.TORBOX_API_URL);
-    for (const [key, value] of Object.entries(query)) {
-      url.searchParams.set(key, value);
-    }
-    // Never log the token query param
-    const loggableUrl = new URL(url);
-    loggableUrl.searchParams.delete('token');
-    logger.debug(`TorBox request: ${init.method ?? 'GET'} ${loggableUrl.toString()}`);
-
-    let response: Awaited<ReturnType<typeof fetch>>;
+  /** Runs a TorBox call and turns any failure into an AppError the rest of the app understands. */
+  private async call<T>(action: string, fn: () => Promise<T>): Promise<T> {
     try {
-      response = await fetch(url.toString(), {
-        ...init,
-        headers: { Authorization: `Bearer ${apiKey}` },
-        signal: AbortSignal.timeout(timeoutMs),
-      });
+      return await fn();
     } catch (error) {
-      throw new AppError(`TorBox request failed: ${loggableUrl.pathname}`, {
+      throw this.toAppError(action, error);
+    }
+  }
+
+  public async validateKey(apiKey: string): Promise<boolean> {
+    try {
+      await this.client(apiKey).user.getUserData();
+      return true;
+    } catch (error) {
+      if (
+        error instanceof TorBoxError &&
+        (error.status === HttpStatusCode.UNAUTHORIZED ||
+          (error.error != null && INVALID_KEY_ERRORS.has(error.error)))
+      ) {
+        return false;
+      }
+      throw new AppError('Could not reach TorBox to verify the API key.', {
         cause: error,
         statusCode: HttpStatusCode.BAD_GATEWAY,
       });
     }
-
-    let body: TorboxResponse<T>;
-    try {
-      body = (await response.json()) as TorboxResponse<T>;
-    } catch (error) {
-      throw new AppError(
-        `TorBox returned an invalid response (${response.status}) for ${loggableUrl.pathname}`,
-        { cause: error, statusCode: HttpStatusCode.BAD_GATEWAY },
-      );
-    }
-    return { status: response.status, body };
-  }
-
-  private throwTorboxError(action: string, body: TorboxResponse<unknown>): never {
-    const reason =
-      [body.error, body.detail].filter(Boolean).join(': ') || 'unknown error';
-    throw new AppError(`TorBox failed to ${action}: ${reason}`, {
-      statusCode: HttpStatusCode.BAD_GATEWAY,
-    });
-  }
-
-  public async validateKey(apiKey: string): Promise<boolean> {
-    const { status, body } = await this.request<unknown>(apiKey, '/v1/api/user/me');
-    if (body.success) {
-      return true;
-    }
-    if (
-      status === HttpStatusCode.UNAUTHORIZED ||
-      (body.error != null && INVALID_KEY_ERRORS.has(body.error))
-    ) {
-      return false;
-    }
-    throw new AppError('Could not reach TorBox to verify the API key.', {
-      statusCode: HttpStatusCode.BAD_GATEWAY,
-    });
   }
 
   public async checkCached(apiKey: string, hashes: string[]): Promise<Set<string>> {
     const cached = new Set<string>();
     for (let i = 0; i < hashes.length; i += CHECK_CACHED_CHUNK_SIZE) {
       const chunk = hashes.slice(i, i + CHECK_CACHED_CHUNK_SIZE);
-      const { body } = await this.request<{ hash: string }[] | null>(
-        apiKey,
-        '/v1/api/torrents/checkcached',
-        { query: { hash: chunk.join(','), format: 'list' } },
+      // TorBox expects one comma-separated `hash` value, not a repeated parameter
+      const items = await this.call('check cached torrents', () =>
+        this.client(apiKey).torrents.getTorrentCachedAvailability({
+          hash: [chunk.join(',')],
+          format: 'list',
+        }),
       );
-      if (!body.success) {
-        this.throwTorboxError('check cached torrents', body);
-      }
-      for (const item of body.data ?? []) {
+      for (const item of (items ?? []) as { hash: string }[]) {
         cached.add(item.hash.toLowerCase());
       }
     }
@@ -145,87 +123,65 @@ export class TorboxService {
     apiKey: string,
     { torrentBuffer, name }: { torrentBuffer: Buffer; name: string },
   ): Promise<{ torrentId: number; hash: string }> {
-    const form = new FormData();
-    form.set('file', new Blob([new Uint8Array(torrentBuffer)]), `${name}.torrent`);
-    form.set('name', name);
-    form.set('seed', '2');
-    form.set('allow_zip', 'false');
-
-    const { body } = await this.request<{ torrent_id: number; hash: string } | null>(
-      apiKey,
-      '/v1/api/torrents/createtorrent',
-      { init: { method: 'POST', body: form }, timeoutMs: this.uploadTimeoutMs },
+    const data = await this.call(`add torrent "${name}"`, () =>
+      this.client(apiKey, this.uploadTimeoutMs).torrents.createTorrent({
+        file: new File([new Uint8Array(torrentBuffer)], `${name}.torrent`),
+        name,
+        seed: 2,
+        allow_zip: false,
+      }),
     );
-    if (!body.success || !body.data) {
-      this.throwTorboxError(`add torrent "${name}"`, body);
+    const created = data as { torrent_id: number; hash: string } | null | undefined;
+    if (!created) {
+      throw new AppError(`TorBox failed to add torrent "${name}"`, {
+        statusCode: HttpStatusCode.BAD_GATEWAY,
+      });
     }
-    return { torrentId: body.data.torrent_id, hash: body.data.hash.toLowerCase() };
+    return { torrentId: created.torrent_id, hash: created.hash.toLowerCase() };
   }
 
   public async getTorrent(
     apiKey: string,
     torrentId: number,
   ): Promise<TorboxTorrent | null> {
-    const { body } = await this.request<TorboxApiTorrent | null>(
-      apiKey,
-      '/v1/api/torrents/mylist',
-      { query: { id: `${torrentId}`, bypass_cache: 'true' } },
-    );
-    if (this.isItemNotFound(body)) {
+    let data: unknown;
+    try {
+      data = await this.client(apiKey).torrents.getTorrentList({
+        id: torrentId,
+        bypass_cache: true,
+      });
+    } catch (error) {
+      if (this.isItemNotFound(error)) {
+        return null;
+      }
+      throw this.toAppError(`get torrent ${torrentId}`, error);
+    }
+    if (!data) {
       return null;
     }
-    if (!body.success || !body.data) {
-      this.throwTorboxError(`get torrent ${torrentId}`, body);
-    }
-    return mapTorrent(body.data);
+    return mapTorrent(data as TorboxApiTorrent);
   }
 
   public async findTorrentByHash(
     apiKey: string,
     infoHash: string,
   ): Promise<TorboxTorrent | null> {
-    const { body } = await this.request<TorboxApiTorrent[] | null>(
-      apiKey,
-      '/v1/api/torrents/mylist',
-      { query: { bypass_cache: 'true' } },
-    );
-    if (!body.success) {
-      this.throwTorboxError('list torrents', body);
-    }
-    const match = (body.data ?? []).find(
+    const torrents = await this.listApiTorrents(apiKey, { bypassCache: true });
+    const match = torrents.find(
       (torrent) => torrent.hash.toLowerCase() === infoHash.toLowerCase(),
     );
     return match ? mapTorrent(match) : null;
   }
 
   public async listTorrents(apiKey: string): Promise<TorboxTorrent[]> {
-    const { body } = await this.request<TorboxApiTorrent[] | null>(
-      apiKey,
-      '/v1/api/torrents/mylist',
-      { query: { bypass_cache: 'true' } },
-    );
-    if (this.isItemNotFound(body)) {
-      return [];
-    }
-    if (!body.success) {
-      this.throwTorboxError('list torrents', body);
-    }
-    return (body.data ?? []).map(mapTorrent);
+    const torrents = await this.listApiTorrents(apiKey, { bypassCache: true });
+    return torrents.map(mapTorrent);
   }
 
   public async getFinishedHashes(apiKey: string): Promise<Set<string>> {
-    const { body } = await this.request<TorboxApiTorrent[] | null>(
-      apiKey,
-      '/v1/api/torrents/mylist',
-    );
-    if (this.isItemNotFound(body)) {
-      return new Set();
-    }
-    if (!body.success) {
-      this.throwTorboxError('list torrents', body);
-    }
+    const torrents = await this.listApiTorrents(apiKey, { bypassCache: false });
     return new Set(
-      (body.data ?? [])
+      torrents
         .filter((torrent) => torrent.download_finished)
         .map((torrent) => torrent.hash.toLowerCase()),
     );
@@ -235,22 +191,52 @@ export class TorboxService {
     apiKey: string,
     { torrentId, fileId, userIp }: { torrentId: number; fileId: number; userIp?: string },
   ): Promise<string> {
-    const query: Record<string, string> = {
-      token: apiKey,
-      torrent_id: `${torrentId}`,
-      file_id: `${fileId}`,
-    };
-    if (userIp) {
-      query.user_ip = userIp;
-    }
-    const { body } = await this.request<string | null>(
-      apiKey,
-      '/v1/api/torrents/requestdl',
-      { query },
+    const link = await this.call('create a download link', () =>
+      this.client(apiKey).torrents.requestTorrentDownloadLink({
+        token: apiKey,
+        torrent_id: torrentId,
+        file_id: fileId,
+        ...(userIp ? { user_ip: userIp } : {}),
+      }),
     );
-    if (!body.success || !body.data) {
-      this.throwTorboxError('create a download link', body);
+    if (!link) {
+      throw new AppError('TorBox failed to create a download link', {
+        statusCode: HttpStatusCode.BAD_GATEWAY,
+      });
     }
-    return body.data;
+    return link as string;
+  }
+
+  private async listApiTorrents(
+    apiKey: string,
+    { bypassCache }: { bypassCache: boolean },
+  ): Promise<TorboxApiTorrent[]> {
+    let data: unknown;
+    try {
+      data = await this.client(apiKey).torrents.getTorrentList(
+        bypassCache ? { bypass_cache: true } : {},
+      );
+    } catch (error) {
+      if (this.isItemNotFound(error)) {
+        return [];
+      }
+      throw this.toAppError('list torrents', error);
+    }
+    return (data ?? []) as TorboxApiTorrent[];
+  }
+
+  private toAppError(action: string, error: unknown): AppError {
+    if (error instanceof TorBoxError) {
+      const reason =
+        [error.error, error.detail].filter(Boolean).join(': ') || 'unknown error';
+      return new AppError(`TorBox failed to ${action}: ${reason}`, {
+        cause: error,
+        statusCode: HttpStatusCode.BAD_GATEWAY,
+      });
+    }
+    return new AppError(`TorBox request failed while trying to ${action}`, {
+      cause: error,
+      statusCode: HttpStatusCode.BAD_GATEWAY,
+    });
   }
 }

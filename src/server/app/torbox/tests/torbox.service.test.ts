@@ -1,5 +1,4 @@
 import { fetchMock } from '@server/test-utils/fetch-mock';
-import { FormData } from 'undici';
 
 import { TorboxService } from '../torbox.service';
 
@@ -127,7 +126,7 @@ describe('TorboxService', () => {
       expect(url).toBe('https://api.torbox.app/v1/api/torrents/createtorrent');
       expect(init.method).toBe('POST');
       const body = init.body as unknown as FormData;
-      expect(body).toBeInstanceOf(FormData);
+      expect(body).toBeInstanceOf(globalThis.FormData);
       expect(body.get('seed')).toBe('2');
       expect(body.get('allow_zip')).toBe('false');
       expect(body.get('name')).toBe('The.Movie');
