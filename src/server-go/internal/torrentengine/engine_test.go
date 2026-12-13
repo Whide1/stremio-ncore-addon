@@ -644,22 +644,66 @@ func TestSizedBitfield(t *testing.T) {
 	}
 }
 
+// announceKey mirrors anacrolix's named string types logged as attributes.
+type announceKey string
+
 func TestLogRedaction(t *testing.T) {
+	const passkey = "0123456789abcdef0123456789abcdef"
 	var buf bytes.Buffer
 	h := newRedactingHandler(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	log := slog.New(h)
 	const u = "https://tracker.example/announce.php?passkey=SECRET"
+	const nc = "http://t.ncore.sh:2710/" + passkey + "/announce"
 	log.Info("dropped " + u)
 	log.Warn("failed announce to "+u, "url", u, "err", errors.New(`Get "`+u+`": EOF`))
 	log.With("tracker", u).WithGroup("g").Error("x", "nested", slog.GroupValue(slog.String("u", u)))
+	// nCore: the passkey is in the path.
+	log.With("url", announceKey(nc)).Warn("announcing to "+nc+" failed",
+		"plain", nc,
+		"err", errors.New(`Get "`+nc+`?info_hash=x": EOF`))
+	log.Warn("other schemes",
+		"udp", "udp://tracker.example:6969/"+passkey+"/announce",
+		"ws", "ws://tracker.example/"+passkey,
+		"wss", "wss://user:"+passkey+"@tracker.example:443/announce",
+		"v6", "udp://[::1]:6969/"+passkey)
 	out := buf.String()
-	if strings.Contains(out, "SECRET") {
-		t.Fatalf("leaked: %s", out)
+	for _, leak := range []string{"SECRET", passkey, "%5D"} {
+		if strings.Contains(out, leak) {
+			t.Fatalf("leaked %q: %s", leak, out)
+		}
 	}
 	if strings.Contains(out, "dropped") {
 		t.Fatalf("below Warn must be dropped: %s", out)
 	}
-	if !strings.Contains(out, "failed announce to https://tracker.example/announce.php") {
-		t.Fatalf("message mangled: %s", out)
+	for _, want := range []string{
+		`msg="failed announce to https://tracker.example"`,
+		"msg=\"announcing to http://t.ncore.sh:2710 failed\"",
+		"url=http://t.ncore.sh:2710 ",
+		"plain=http://t.ncore.sh:2710 ",
+		`err="Get \"http://t.ncore.sh:2710\": EOF"`,
+		"udp=udp://tracker.example:6969 ",
+		"ws=ws://tracker.example ",
+		"wss=wss://tracker.example:443 ",
+		"v6=udp://[::1]:6969",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+}
+
+func TestRedactURLsBoundaries(t *testing.T) {
+	cases := map[string]string{
+		"[http://h.example/a/b]":                       "[http://h.example]",
+		"(see https://h.example:8080/x?y=1), next":     "(see https://h.example:8080), next",
+		`peer "udp://h.example:1/k".`:                  `peer "udp://h.example:1".`,
+		"urls http://a.example/k1,http://b.example/k2": "urls http://a.example", // a comma inside a URL is kept in its (dropped) tail
+		"HTTP://H.example/K":                           "HTTP://H.example",
+		"no url here":                                  "no url here",
+	}
+	for in, want := range cases {
+		if got := redactURLs(in); got != want {
+			t.Errorf("redactURLs(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

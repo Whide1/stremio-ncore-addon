@@ -5,21 +5,30 @@ import (
 	"fmt"
 	"log/slog"
 	"regexp"
-
-	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/fetch"
 )
 
-// urlPattern matches http(s) URLs as they appear in log text, stopping at
-// whitespace and the quotes Go uses around URLs in errors.
-var urlPattern = regexp.MustCompile(`https?://[^\s"'<>]+`)
+// urlPattern matches http(s), udp and ws(s) URLs in log text: scheme, an
+// optional userinfo, the host (bracketed IPv6 or name), an optional port, then
+// the rest up to whitespace, a quote or '<>', not counting trailing
+// punctuation such as "]", ")", ",", "." or ":" that only follows the URL.
+var urlPattern = regexp.MustCompile(
+	`(?i)\b(https?|udp|wss?)://` +
+		`(?:[^\s/?#@"'<>]*@)?` +
+		`(\[[0-9a-f:.%]+\]|[^\s/?#@"'<>\[\](),:]*)` +
+		`(:[0-9]+)?` +
+		`(?:[^\s"'<>]*[^\s"'<>\[\](),.;:!?])?`)
 
+// redactURLs reduces every URL in s to its scheme and host. nCore puts the
+// passkey in the announce path (http://t.ncore.sh:2710/<passkey>/announce),
+// so the path goes too, along with the query and any userinfo. This is
+// stricter than fetch.RedactURL, which keeps the path.
 func redactURLs(s string) string {
-	return urlPattern.ReplaceAllStringFunc(s, fetch.RedactURL)
+	return urlPattern.ReplaceAllString(s, "$1://$2$3")
 }
 
-// redactingHandler passes Warn and above to next with every http(s) URL in the
-// message and attributes reduced by fetch.RedactURL, so tracker announce URLs
-// never leak their passkey.
+// redactingHandler passes Warn and above to next with every tracker URL in the
+// message and attributes reduced to scheme and host (see redactURLs), so
+// tracker announce URLs never leak their passkey.
 type redactingHandler struct {
 	next slog.Handler
 }

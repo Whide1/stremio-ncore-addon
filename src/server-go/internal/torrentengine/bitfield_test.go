@@ -111,6 +111,7 @@ func TestCompletionConcurrent(t *testing.T) {
 	var mu sync.Mutex
 	n := 0
 	c := NewCompletion(func(string, Bitfield) { mu.Lock(); n++; mu.Unlock() })
+	c.Load(h.HexString(), nil)
 	var wg sync.WaitGroup
 	for i := 0; i < 100; i++ {
 		wg.Add(1)
@@ -166,4 +167,30 @@ func TestCompletionUnload(t *testing.T) {
 		t.Fatalf("unloaded torrent still complete: %+v", got)
 	}
 	c.Unload("unknown") // no-op
+}
+
+func TestCompletionSetIgnoresUnloaded(t *testing.T) {
+	var h metainfo.Hash
+	h[3] = 0x12
+	calls := 0
+	c := NewCompletion(func(string, Bitfield) { calls++ })
+	// Never loaded.
+	_ = c.Set(key(h, 0), g.Some(true))
+	// Loaded, then unloaded (a piece finishing while the torrent is dropped).
+	c.Load(h.HexString(), Bitfield{0x80})
+	c.Unload(h.HexString())
+	if err := c.Set(key(h, 5), g.Some(true)); err != nil {
+		t.Fatal(err)
+	}
+	if calls != 0 {
+		t.Fatalf("onChange called %d times for an unloaded hash", calls)
+	}
+	for _, i := range []int{0, 5} {
+		if got, _ := c.Get(key(h, i)); !got.Ok || got.Complete {
+			t.Fatalf("piece %d: %+v", i, got)
+		}
+	}
+	if _, ok := c.fields[h.HexString()]; ok {
+		t.Fatal("Set recreated state for an unloaded hash")
+	}
 }

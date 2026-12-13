@@ -27,7 +27,8 @@ func NewCompletion(onChange func(infoHash string, bf Bitfield)) *Completion {
 	return &Completion{fields: map[string]Bitfield{}, onChange: onChange}
 }
 
-// Load seeds the state of a torrent before it is added. It does not call onChange.
+// Load seeds the state of a torrent before it is added (bf may be empty). Only
+// loaded torrents record changes. It does not call onChange.
 func (c *Completion) Load(infoHash string, bf Bitfield) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -52,12 +53,17 @@ func (c *Completion) Get(pk metainfo.PieceKey) (storage.Completion, error) {
 }
 
 // Set implements storage.PieceCompletionGetSetter. None (state unknown) is
-// stored as not complete.
+// stored as not complete. Sets for a torrent that is not loaded (never
+// Loaded, or Unloaded, such as a piece finishing while it is dropped) are
+// ignored, so they neither report a partial bitfield nor leave state behind.
 func (c *Completion) Set(pk metainfo.PieceKey, complete g.Option[bool]) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	hash := pk.InfoHash.HexString()
-	bf := c.fields[hash]
+	bf, loaded := c.fields[hash]
+	if !loaded {
+		return nil
+	}
 	v := complete.Ok && complete.Value
 	if bf.Get(pk.Index) == v {
 		return nil
