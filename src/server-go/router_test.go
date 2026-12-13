@@ -1,19 +1,32 @@
 package main
 
 import (
+	"bytes"
+	"context"
 	"database/sql"
+	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/anacrolix/torrent/bencode"
+	"github.com/anacrolix/torrent/metainfo"
 
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/auth"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/config"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/db/dbtest"
+	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/media"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/ncore"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/stream"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/torbox"
+	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/torrentengine"
+	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/torrentfile"
+	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/torrentstore"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/user"
 )
 
@@ -173,4 +186,133 @@ func fixtureRouter(t *testing.T, d *sql.DB) http.Handler {
 		Ncore:    ncore.New("http://127.0.0.1:1", "u", "p"),
 		Cinemeta: &stream.Cinemeta{BaseURL: "http://127.0.0.1:1"},
 	})
+}
+
+type fixedNcore struct {
+	file []byte
+}
+
+func (f fixedNcore) TorrentURLByID(context.Context, string) (string, error) { return "u", nil }
+func (f fixedNcore) SeedRequiredInfoHashes(context.Context) ([]string, error) {
+	return nil, nil
+}
+func (f fixedNcore) Download(context.Context, string) ([]byte, *torrentfile.Details, error) {
+	d, err := torrentfile.Parse(f.file)
+	return f.file, d, err
+}
+
+func TestTorrentsJSONShape(t *testing.T) {
+	// A one-file torrent whose data is already on disk.
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "movie.mkv"), make([]byte, 32<<10), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	info := metainfo.Info{PieceLength: 16 << 10}
+	if err := info.BuildFromFilePath(filepath.Join(dir, "movie.mkv")); err != nil {
+		t.Fatal(err)
+	}
+	ib, err := bencode.Marshal(info)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	mi := metainfo.MetaInfo{InfoBytes: ib}
+	if err := mi.Write(&buf); err != nil {
+		t.Fatal(err)
+	}
+	infoHash := mi.HashInfoBytes().HexString()
+
+	d := dbtest.Fixture(t)
+	store := &torrentstore.Store{DB: d, Ncore: fixedNcore{buf.Bytes()}, DownloadsDir: dir}
+	engine, err := torrentengine.New(torrentengine.Config{
+		DownloadsDir: dir, PreloadTorrent: 2, PreloadFile: 2,
+		OnBitfield: store.SaveBitfield,
+		NoDHT:      true, DisableTrackers: true, NoPortForwarding: true, DisableIPv6: true,
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = engine.Close() })
+	store.Engine = engine
+	if _, err := store.GetOrAdd(context.Background(), 1, "tt1", media.Movie, "1", infoHash); err != nil {
+		t.Fatal(err)
+	}
+
+	users := &user.Store{DB: d}
+	h := newRouter(Deps{
+		Auth:     &auth.Auth{Users: users, Sessions: &auth.Sessions{DB: d}},
+		Users:    users,
+		Config:   &config.Store{DB: d, Users: users, HTTPSPort: 3443, LocalIPHostname: "local-ip.medicmobile.org"},
+		Torbox:   &torbox.Client{BaseURL: "http://127.0.0.1:1"},
+		Ncore:    ncore.New("http://127.0.0.1:1", "u", "p"),
+		Cinemeta: &stream.Cinemeta{BaseURL: "http://127.0.0.1:1"},
+		Torrents: store,
+	})
+	do := func(method, path string, cookie *http.Cookie) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, nil)
+		if cookie != nil {
+			req.AddCookie(cookie)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+	if rec := do("GET", "/api/torrents", nil); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("anonymous = %d", rec.Code)
+	}
+	req := httptest.NewRequest("POST", "/api/login", strings.NewReader(`{"username":"admin","password":"admin-pass"}`))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	var session *http.Cookie
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == "session" {
+			session = c
+		}
+	}
+	if session == nil {
+		t.Fatalf("login = %d %s", rec.Code, rec.Body)
+	}
+
+	rec = do("GET", "/api/torrents", session)
+	var got []map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != 200 || len(got) != 1 {
+		t.Fatalf("torrents = %d %s", rec.Code, rec.Body)
+	}
+	keys := map[string]bool{}
+	for k := range got[0] {
+		keys[k] = true
+	}
+	for _, k := range []string{"infoHash", "name", "progress", "size", "downloaded", "path", "files", "viewers"} {
+		if !keys[k] {
+			t.Errorf("missing key %q in %s", k, rec.Body)
+		}
+	}
+	if len(keys) != 8 {
+		t.Errorf("unexpected keys in %s", rec.Body)
+	}
+	if got[0]["infoHash"] != infoHash || got[0]["name"] != "movie.mkv" || got[0]["size"] != float64(32<<10) {
+		t.Errorf("values = %s", rec.Body)
+	}
+	files := got[0]["files"].([]any)
+	viewers := got[0]["viewers"].([]any)
+	if len(files) != 1 || len(viewers) != 1 {
+		t.Fatalf("files/viewers = %s", rec.Body)
+	}
+	for _, k := range []string{"name", "path", "size", "progress"} {
+		if _, ok := files[0].(map[string]any)[k]; !ok {
+			t.Errorf("file missing %q", k)
+		}
+	}
+	for _, k := range []string{"userId", "username", "firstWatchedAt", "lastWatchedAt"} {
+		if _, ok := viewers[0].(map[string]any)[k]; !ok {
+			t.Errorf("viewer missing %q", k)
+		}
+	}
+
+	// DELETE /torrents/unnecessary reaches the cleanup, not {infoHash}.
+	rec = do("DELETE", "/api/torrents/unnecessary", session)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"deleted"`) {
+		t.Errorf("delete unnecessary = %d %s", rec.Code, rec.Body)
+	}
 }
