@@ -225,3 +225,11 @@ func TestDeleteUserCascadesSessions(t *testing.T) {
 		t.Fatalf("sessions left = %d", n)
 	}
 }
+
+func TestUpdateConflictHidesDBError(t *testing.T) {
+	e := setup(t)
+	w := e.do("PUT", "/api/users/2", `{"username":"admin","preferredLanguage":"en","preferredResolutions":["720P"]}`, e.adminCookie(t))
+	if w.Code != 500 || w.Body.String() != "Failed to update user" {
+		t.Fatalf("got %d %q", w.Code, w.Body)
+	}
+}

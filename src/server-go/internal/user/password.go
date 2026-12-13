@@ -5,7 +5,12 @@ import "golang.org/x/crypto/bcrypt"
 const passwordCost = 10
 
 func HashPassword(pw string) (string, error) {
-	h, err := bcrypt.GenerateFromPassword([]byte(pw), passwordCost)
+	// bcryptjs silently truncates to 72 bytes; bcrypt here would error.
+	b := []byte(pw)
+	if len(b) > 72 {
+		b = b[:72]
+	}
+	h, err := bcrypt.GenerateFromPassword(b, passwordCost)
 	return string(h), err
 }
 

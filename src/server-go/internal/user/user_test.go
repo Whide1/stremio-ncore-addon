@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"regexp"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -182,5 +183,16 @@ func TestProfileValidate(t *testing.T) {
 	var he *httpx.Error
 	if err := nu.Validate(); !errors.As(err, &he) || he.Status != 400 || he.Message != "Password is required" {
 		t.Errorf("password: %v", err)
+	}
+}
+
+func TestLongPasswordTruncated(t *testing.T) {
+	pw := strings.Repeat("a", 100)
+	h, err := user.HashPassword(pw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !user.CheckPassword(h, pw) {
+		t.Fatal("long password does not verify")
 	}
 }

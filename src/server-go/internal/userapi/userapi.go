@@ -2,7 +2,6 @@
 package userapi
 
 import (
-	"fmt"
 	"net/http"
 	"strconv"
 
@@ -75,7 +74,7 @@ func (h *handlers) create(w http.ResponseWriter, r *http.Request) error {
 	}
 	u, err := h.users.Create(r.Context(), h.users.DB, nu, user.RoleUser)
 	if err != nil {
-		return fmt.Errorf("failed to create user: %w", err)
+		return httpx.Internal("Failed to create user", err)
 	}
 	httpx.WriteJSON(w, http.StatusCreated, u)
 	return nil
@@ -112,7 +111,7 @@ func (h *handlers) update(w http.ResponseWriter, r *http.Request) error {
 	}
 	u, err := h.users.UpdateProfile(r.Context(), t.ID, p)
 	if err != nil {
-		return fmt.Errorf("failed to update user: %w", err)
+		return httpx.Internal("Failed to update user", err)
 	}
 	if u == nil {
 		httpx.WriteJSON(w, http.StatusNotFound, message{"User not found"})
@@ -137,7 +136,7 @@ func (h *handlers) password(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if err := h.users.UpdatePassword(r.Context(), t.ID, body.Password); err != nil {
-		return fmt.Errorf("failed to update password: %w", err)
+		return httpx.Internal("Failed to update password", err)
 	}
 	httpx.WriteJSON(w, http.StatusOK, message{"Password updated successfully"})
 	return nil
@@ -150,7 +149,7 @@ func (h *handlers) token(w http.ResponseWriter, r *http.Request) error {
 	}
 	tok, err := h.users.RotateToken(r.Context(), t.ID)
 	if err != nil {
-		return fmt.Errorf("failed to rotate user token: %w", err)
+		return httpx.Internal("Failed to rotate user token", err)
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]string{"apiToken": tok})
 	return nil
@@ -166,7 +165,7 @@ func (h *handlers) delete(w http.ResponseWriter, r *http.Request) error {
 		return nil
 	}
 	if err := h.users.Delete(r.Context(), t.ID); err != nil {
-		return fmt.Errorf("failed to delete user: %w", err)
+		return httpx.Internal("Failed to delete user", err)
 	}
 	httpx.WriteJSON(w, http.StatusOK, message{"User deleted successfully"})
 	return nil

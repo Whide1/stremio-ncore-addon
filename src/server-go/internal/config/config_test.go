@@ -4,9 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -285,5 +287,43 @@ func TestOnChangeCalled(t *testing.T) {
 	expect(t, e.do("PUT", "/api/config", putBody("local", ""), e.adminCookie(t, "root", "root-pass")), 200, "")
 	if len(e.changes) != 2 || e.changes[1].LocalIP != "10.0.0.9" {
 		t.Fatalf("changes = %v", e.changes)
+	}
+}
+
+func TestConcurrentSetupCreatesOnce(t *testing.T) {
+	e := setup(t, dbtest.Memory(t))
+	const n = 8
+	codes := make([]int, n)
+	bodies := make([]string, n)
+	var wg sync.WaitGroup
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			body := setupBody(func(m map[string]any) {
+				m["admin"].(map[string]any)["username"] = fmt.Sprintf("root%d", i)
+			})
+			w := e.do("POST", "/api/config", body, "")
+			codes[i], bodies[i] = w.Code, w.Body.String()
+		}()
+	}
+	wg.Wait()
+	created := 0
+	for i := range codes {
+		switch {
+		case codes[i] == 201:
+			created++
+		case codes[i] != 400 || bodies[i] != "Config already exists.":
+			t.Errorf("request %d = %d %q", i, codes[i], bodies[i])
+		}
+	}
+	if created != 1 {
+		t.Errorf("created = %d, want 1", created)
+	}
+	var cfgs, admins int
+	_ = e.db.QueryRow(`SELECT count(*) FROM configuration`).Scan(&cfgs)
+	_ = e.db.QueryRow(`SELECT count(*) FROM users`).Scan(&admins)
+	if cfgs != 1 || admins != 1 {
+		t.Errorf("configs = %d, users = %d, want 1 and 1", cfgs, admins)
 	}
 }

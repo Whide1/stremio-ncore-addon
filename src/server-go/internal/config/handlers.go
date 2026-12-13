@@ -2,6 +2,7 @@ package config
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -13,10 +14,6 @@ import (
 // KeyValidator checks a TorBox API key.
 type KeyValidator interface {
 	ValidateKey(ctx context.Context, key string) (bool, error)
-}
-
-func internal(msg string, cause error) error {
-	return &httpx.Error{Status: http.StatusInternalServerError, Message: msg, Cause: cause}
 }
 
 type handlers struct {
@@ -108,12 +105,15 @@ func (h *handlers) setup(w http.ResponseWriter, r *http.Request) error {
 	}
 	const setupFailed = "Failed to save configuration or create admin user"
 	if err := h.store.Setup(ctx, req); err != nil {
-		return internal(setupFailed, err)
+		if errors.Is(err, ErrAlreadyConfigured) {
+			return httpx.Errorf(http.StatusBadRequest, "Config already exists.")
+		}
+		return httpx.Internal(setupFailed, err)
 	}
 	if h.onChange != nil {
 		c, err := h.store.Get(ctx)
 		if err != nil {
-			return internal(setupFailed, err)
+			return httpx.Internal(setupFailed, err)
 		}
 		h.onChange(c)
 	}
@@ -146,7 +146,7 @@ func (h *handlers) update(w http.ResponseWriter, r *http.Request) error {
 	}
 	c, err := h.store.Update(ctx, req)
 	if err != nil {
-		return internal("Failed to update configuration", err)
+		return httpx.Internal("Failed to update configuration", err)
 	}
 	if h.onChange != nil {
 		h.onChange(c)

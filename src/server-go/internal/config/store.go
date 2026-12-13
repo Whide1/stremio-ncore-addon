@@ -55,6 +55,9 @@ func nullable(s string) any {
 	return s
 }
 
+// ErrAlreadyConfigured is returned by Setup when a configuration row exists.
+var ErrAlreadyConfigured = errors.New("config already exists")
+
 // Setup inserts the configuration row and the admin user in one transaction.
 func (s *Store) Setup(ctx context.Context, req SetupRequest) error {
 	tx, err := s.DB.BeginTx(ctx, nil)
@@ -62,6 +65,13 @@ func (s *Store) Setup(ctx context.Context, req SetupRequest) error {
 		return err
 	}
 	defer tx.Rollback()
+	var n int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM configuration`).Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return ErrAlreadyConfigured
+	}
 	_, err = tx.ExecContext(ctx,
 		`INSERT INTO configuration (local_ip, remote_url, delete_after_hitnrun, delete_after_hitnrun_cron, download_target, torbox_api_key)
 		 VALUES (?, ?, ?, ?, ?, ?)`,

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/httpx"
@@ -37,7 +38,7 @@ func unreachable(cause error) error {
 // ValidateKey reports whether TorBox accepts the key. Failures to get a clear
 // answer return a 502 *httpx.Error.
 func (c *Client) ValidateKey(ctx context.Context, key string) (bool, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL+"/v1/api/user/me", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(c.BaseURL, "/")+"/v1/api/user/me", nil)
 	if err != nil {
 		return false, unreachable(err)
 	}

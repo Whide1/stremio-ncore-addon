@@ -70,3 +70,39 @@ func TestIsConfigured(t *testing.T) {
 		t.Errorf("body = %s", got)
 	}
 }
+
+func TestSetupLoginMeEndToEnd(t *testing.T) {
+	h := testRouter(t)
+	do := func(method, path, body string, cookie *http.Cookie) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		if cookie != nil {
+			req.AddCookie(cookie)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+	setup := `{"localIp":"10.0.0.5","remoteUrl":"","deleteAfterHitnrun":{"enabled":true,"cron":"0 3 * * *"},` +
+		`"downloadTarget":"local","torboxApiKey":"","admin":{"username":"root","password":"root-pass",` +
+		`"preferredLanguage":"en","preferredResolutions":["1080P"]}}`
+	if rec := do("POST", "/api/config", setup, nil); rec.Code != http.StatusCreated {
+		t.Fatalf("setup = %d %s", rec.Code, rec.Body)
+	}
+	rec := do("POST", "/api/login", `{"username":"root","password":"root-pass"}`, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("login = %d %s", rec.Code, rec.Body)
+	}
+	var session *http.Cookie
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == "session" {
+			session = c
+		}
+	}
+	if session == nil {
+		t.Fatal("no session cookie")
+	}
+	rec = do("GET", "/api/users/me", "", session)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"username":"root"`) {
+		t.Fatalf("me = %d %s", rec.Code, rec.Body)
+	}
+}

@@ -39,6 +39,11 @@ func Errorf(status int, format string, args ...any) *Error {
 	return &Error{Status: status, Message: fmt.Sprintf(format, args...)}
 }
 
+// Internal returns a 500 *Error that sends message and keeps cause for logs.
+func Internal(message string, cause error) *Error {
+	return &Error{Status: http.StatusInternalServerError, Message: message, Cause: cause}
+}
+
 // HandlerFunc is a handler that reports failure by returning an error.
 type HandlerFunc func(w http.ResponseWriter, r *http.Request) error
 

@@ -66,3 +66,12 @@ func TestValidateKeyNetworkError(t *testing.T) {
 		t.Fatalf("err = %v, want 502", err)
 	}
 }
+
+func TestValidateKeyTrailingSlash(t *testing.T) {
+	c := serve(t, 200, `{"success":true}`)
+	c.BaseURL += "/"
+	ok, err := c.ValidateKey(context.Background(), "k1")
+	if err != nil || !ok {
+		t.Fatalf("got (%v, %v)", ok, err)
+	}
+}
