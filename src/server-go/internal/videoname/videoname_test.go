@@ -2,7 +2,9 @@ package videoname
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
+	"slices"
 	"testing"
 )
 
@@ -44,4 +46,42 @@ func TestResolutionGolden(t *testing.T) {
 			t.Errorf("%q: got %q (ok=%v), want %q", rec.Name, got, ok, *rec.Resolution)
 		}
 	}
+}
+
+func TestSeasonGolden(t *testing.T) {
+	mismatches := 0
+	for _, rec := range loadGolden(t) {
+		got := ParseSeason(rec.Name)
+		if seasonMatches(got, rec.Season) {
+			continue
+		}
+		mismatches++
+		t.Errorf("%q: want %s, got %s", rec.Name, formatGoldenSeason(rec.Season), formatSeason(got))
+	}
+	if mismatches > 0 {
+		t.Logf("%d season mismatches", mismatches)
+	}
+}
+
+func seasonMatches(got *Season, want *goldenSeason) bool {
+	if got == nil || want == nil {
+		return got == nil && want == nil
+	}
+	return slices.Equal(got.Seasons, want.Seasons) &&
+		slices.Equal(got.EpisodeNumbers, want.EpisodeNumbers) &&
+		got.FullSeason == want.FullSeason
+}
+
+func formatGoldenSeason(s *goldenSeason) string {
+	if s == nil {
+		return "nil"
+	}
+	return fmt.Sprintf("{seasons:%v episodes:%v full:%v}", s.Seasons, s.EpisodeNumbers, s.FullSeason)
+}
+
+func formatSeason(s *Season) string {
+	if s == nil {
+		return "nil"
+	}
+	return fmt.Sprintf("{seasons:%v episodes:%v full:%v}", s.Seasons, s.EpisodeNumbers, s.FullSeason)
 }

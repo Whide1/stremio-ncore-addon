@@ -31,6 +31,49 @@ func jsRegex(pattern string) *regexp2.Regexp {
 	return regexp2.MustCompile(pattern, jsRegexOptions)
 }
 
+// jsRegexCaseSensitive mirrors a JS regex without flags.
+func jsRegexCaseSensitive(pattern string) *regexp2.Regexp {
+	return regexp2.MustCompile(pattern, regexp2.ECMAScript)
+}
+
+// exec returns the first match of re in s, or nil (JS regex.exec on a
+// non-global regex).
+func exec(re *regexp2.Regexp, s string) *regexp2.Match {
+	m, err := re.FindStringMatch(s)
+	if err != nil {
+		return nil
+	}
+	return m
+}
+
+// groupValue returns the text of the named group, or "" when the group did
+// not participate in the match.
+func groupValue(m *regexp2.Match, name string) string {
+	g := m.GroupByName(name)
+	if g == nil || len(g.Captures) == 0 {
+		return ""
+	}
+	return g.String()
+}
+
+// replaceFirst mirrors JS String.replace with a non-global regex.
+func replaceFirst(re *regexp2.Regexp, s, replacement string) string {
+	out, err := re.Replace(s, replacement, -1, 1)
+	if err != nil {
+		return s
+	}
+	return out
+}
+
+// replaceAll mirrors JS String.replace/replaceAll with a global regex.
+func replaceAll(re *regexp2.Regexp, s, replacement string) string {
+	out, err := re.Replace(s, replacement, -1, -1)
+	if err != nil {
+		return s
+	}
+	return out
+}
+
 // test reports whether re matches anywhere in s (JS regex.test on a non-global
 // regex).
 func test(re *regexp2.Regexp, s string) bool {
