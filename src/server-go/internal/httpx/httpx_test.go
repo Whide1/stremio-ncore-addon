@@ -102,3 +102,35 @@ func TestDecodeJSONWrongType(t *testing.T) {
 		t.Fatalf("status = %d, want 400", he.Status)
 	}
 }
+
+func captureLog(t *testing.T) *strings.Builder {
+	t.Helper()
+	var buf strings.Builder
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+	return &buf
+}
+
+func TestHandleLogsServerErrorCause(t *testing.T) {
+	buf := captureLog(t)
+	rec := serve(func(w http.ResponseWriter, r *http.Request) error {
+		return &Error{Status: 500, Message: "Failed to do it", Cause: errors.New("secret cause")}
+	})
+	if rec.Code != 500 || rec.Body.String() != "Failed to do it" {
+		t.Fatalf("got %d %q", rec.Code, rec.Body)
+	}
+	if !strings.Contains(buf.String(), "secret cause") || !strings.Contains(buf.String(), "Failed to do it") {
+		t.Fatalf("log = %q", buf)
+	}
+}
+
+func TestHandleDoesNotLogClientError(t *testing.T) {
+	buf := captureLog(t)
+	serve(func(w http.ResponseWriter, r *http.Request) error {
+		return &Error{Status: 400, Message: "nope", Cause: errors.New("cause")}
+	})
+	if buf.Len() != 0 {
+		t.Fatalf("unexpected log %q", buf)
+	}
+}

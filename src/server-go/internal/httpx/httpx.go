@@ -53,6 +53,13 @@ func Handle(h HandlerFunc) http.HandlerFunc {
 		}
 		var he *Error
 		if errors.As(err, &he) {
+			if he.Status >= 500 {
+				var cause error = he
+				if he.Cause != nil {
+					cause = he.Cause
+				}
+				slog.Error(he.Message, "error", cause)
+			}
 			writeText(w, he.Status, he.Message)
 			return
 		}

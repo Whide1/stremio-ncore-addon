@@ -12,11 +12,6 @@ import (
 
 const defaultTimeout = 10 * time.Second
 
-// KeyValidator checks a TorBox API key.
-type KeyValidator interface {
-	ValidateKey(ctx context.Context, key string) (bool, error)
-}
-
 // Client talks to the TorBox API at BaseURL. A nil HTTP uses a client with a
 // 10 second timeout.
 type Client struct {

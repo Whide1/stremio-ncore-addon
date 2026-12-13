@@ -1,24 +1,33 @@
 package config
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
 
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/auth"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/httpx"
-	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/torbox"
 )
+
+// KeyValidator checks a TorBox API key.
+type KeyValidator interface {
+	ValidateKey(ctx context.Context, key string) (bool, error)
+}
+
+func internal(msg string, cause error) error {
+	return &httpx.Error{Status: http.StatusInternalServerError, Message: msg, Cause: cause}
+}
 
 type handlers struct {
 	store    *Store
-	kv       torbox.KeyValidator
+	kv       KeyValidator
 	onChange func(*Config)
 }
 
 // Routes returns the router setup for /config. Mount it under /api. onChange
 // may be nil.
-func Routes(a *auth.Auth, s *Store, kv torbox.KeyValidator, onChange func(*Config)) func(chi.Router) {
+func Routes(a *auth.Auth, s *Store, kv KeyValidator, onChange func(*Config)) func(chi.Router) {
 	h := &handlers{store: s, kv: kv, onChange: onChange}
 	return func(r chi.Router) {
 		r.Get("/config/is-configured", httpx.Handle(h.isConfigured))
@@ -97,13 +106,14 @@ func (h *handlers) setup(w http.ResponseWriter, r *http.Request) error {
 	if err := h.checkKey(r, req.DownloadTarget, req.TorboxAPIKey, ""); err != nil {
 		return err
 	}
+	const setupFailed = "Failed to save configuration or create admin user"
 	if err := h.store.Setup(ctx, req); err != nil {
-		return err
+		return internal(setupFailed, err)
 	}
 	if h.onChange != nil {
 		c, err := h.store.Get(ctx)
 		if err != nil {
-			return err
+			return internal(setupFailed, err)
 		}
 		h.onChange(c)
 	}
@@ -136,7 +146,7 @@ func (h *handlers) update(w http.ResponseWriter, r *http.Request) error {
 	}
 	c, err := h.store.Update(ctx, req)
 	if err != nil {
-		return err
+		return internal("Failed to update configuration", err)
 	}
 	if h.onChange != nil {
 		h.onChange(c)

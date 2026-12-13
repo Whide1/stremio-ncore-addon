@@ -204,8 +204,10 @@ func TestSetupRollsBackOnUserFailure(t *testing.T) {
 	if _, err := d.Exec(`CREATE TRIGGER fail_user BEFORE INSERT ON users BEGIN SELECT RAISE(ABORT, 'boom'); END`); err != nil {
 		t.Fatal(err)
 	}
-	if w := e.do("POST", "/api/config", setupBody(nil), ""); w.Code != 500 {
-		t.Fatalf("status %d", w.Code)
+	w := e.do("POST", "/api/config", setupBody(nil), "")
+	expect(t, w, 500, "Failed to save configuration or create admin user")
+	if strings.Contains(w.Body.String(), "boom") {
+		t.Fatal("internal error leaked")
 	}
 	var n int
 	_ = d.QueryRow(`SELECT COUNT(*) FROM configuration`).Scan(&n)
