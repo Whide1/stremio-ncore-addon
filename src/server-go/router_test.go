@@ -32,15 +32,21 @@ import (
 
 func testRouter(t *testing.T) http.Handler {
 	t.Helper()
+	return testRouterWith(t, nil)
+}
+
+func testRouterWith(t *testing.T, onChange func(*config.Config)) http.Handler {
+	t.Helper()
 	d := dbtest.Memory(t)
 	users := &user.Store{DB: d}
 	return newRouter(Deps{
-		Auth:     &auth.Auth{Users: users, Sessions: &auth.Sessions{DB: d}},
-		Users:    users,
-		Config:   &config.Store{DB: d, Users: users, HTTPSPort: 3443, LocalIPHostname: "local-ip.medicmobile.org"},
-		Torbox:   &torbox.Client{BaseURL: "http://127.0.0.1:1"},
-		Ncore:    ncore.New("http://127.0.0.1:1", "u", "p"),
-		Cinemeta: &stream.Cinemeta{BaseURL: "http://127.0.0.1:1"},
+		OnConfigChange: onChange,
+		Auth:           &auth.Auth{Users: users, Sessions: &auth.Sessions{DB: d}},
+		Users:          users,
+		Config:         &config.Store{DB: d, Users: users, HTTPSPort: 3443, LocalIPHostname: "local-ip.medicmobile.org"},
+		Torbox:         &torbox.Client{BaseURL: "http://127.0.0.1:1"},
+		Ncore:          ncore.New("http://127.0.0.1:1", "u", "p"),
+		Cinemeta:       &stream.Cinemeta{BaseURL: "http://127.0.0.1:1"},
 	})
 }
 
@@ -333,5 +339,54 @@ func TestTorrentsJSONShape(t *testing.T) {
 	rec = do("DELETE", "/api/torrents/unnecessary", session)
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"deleted"`) {
 		t.Errorf("delete unnecessary = %d %s", rec.Code, rec.Body)
+	}
+}
+
+type fakeApplier struct{ got []*config.Config }
+
+func (f *fakeApplier) Apply(c *config.Config) { f.got = append(f.got, c) }
+
+func TestSetupNotifiesConfigChange(t *testing.T) {
+	var got []*config.Config
+	h := testRouterWith(t, func(c *config.Config) { got = append(got, c) })
+	setup := `{"localIp":"10.0.0.5","remoteUrl":"","deleteAfterHitnrun":{"enabled":true,"cron":"0 3 * * *"},` +
+		`"downloadTarget":"local","torboxApiKey":"","admin":{"username":"root","password":"root-pass",` +
+		`"preferredLanguage":"en","preferredResolutions":["1080P"]}}`
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("POST", "/api/config", strings.NewReader(setup)))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("setup = %d %s", rec.Code, rec.Body)
+	}
+	if len(got) != 1 || !got[0].DeleteAfterHitnrun || got[0].DeleteAfterHitnrunCron != "0 3 * * *" {
+		t.Errorf("onChange got %+v", got)
+	}
+}
+
+func TestStartupAppliesStoredConfig(t *testing.T) {
+	d := dbtest.Memory(t)
+	users := &user.Store{DB: d}
+	cs := &config.Store{DB: d, Users: users, HTTPSPort: 3443, LocalIPHostname: "x"}
+	f := &fakeApplier{}
+
+	// Nothing stored yet: Apply sees nil, which leaves the schedule alone.
+	if err := applyStoredConfig(context.Background(), cs, f); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.got) != 1 || f.got[0] != nil {
+		t.Fatalf("empty db: got %+v", f.got)
+	}
+
+	req := config.SetupRequest{Admin: user.NewUser{Username: "root", Password: "root-pass"}}
+	req.LocalIP, req.DownloadTarget = "10.0.0.5", config.TargetLocal
+	req.DeleteAfterHitnrun.Enabled, req.DeleteAfterHitnrun.Cron = true, "0 3 * * *"
+	if err := cs.Setup(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	f.got = nil
+	if err := applyStoredConfig(context.Background(), cs, f); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.got) != 1 || f.got[0] == nil || f.got[0].DeleteAfterHitnrunCron != "0 3 * * *" {
+		t.Errorf("configured db: got %+v", f.got)
 	}
 }

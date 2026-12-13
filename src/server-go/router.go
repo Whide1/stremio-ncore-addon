@@ -32,6 +32,8 @@ type Deps struct {
 	Torrents *torrentstore.Store
 	// TorboxStore plays and lists torrents in TorBox mode.
 	TorboxStore *torboxstore.Store
+	// OnConfigChange is called after setup and update save the config.
+	OnConfigChange func(*config.Config)
 }
 
 // newRouter builds the HTTP routes. Module routes (auth, user, stream, ...)
@@ -53,7 +55,7 @@ func newRouter(d Deps) http.Handler {
 		})
 		d.Auth.Routes(r)
 		r.Route("/users", userapi.Routes(d.Auth, d.Users))
-		config.Routes(d.Auth, d.Config, d.Torbox, nil)(r)
+		config.Routes(d.Auth, d.Config, d.Torbox, d.OnConfigChange)(r)
 		config.IssuesRoute(d.Auth, d.Config, d.Torbox, d.Ncore)(r)
 		stream.Routes(d.Auth, d.Config, d.Ncore, d.Torbox, d.Cinemeta)(r)
 		playback.Routes(playback.PlayDeps{

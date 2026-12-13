@@ -9,8 +9,6 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/robfig/cron/v3"
-
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/httpx"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/user"
 )
@@ -79,7 +77,7 @@ func (r *UpdateRequest) Validate() error {
 		}
 	}
 	if r.DeleteAfterHitnrun.Enabled {
-		if _, err := cron.ParseStandard(r.DeleteAfterHitnrun.Cron); err != nil {
+		if !ValidCron(r.DeleteAfterHitnrun.Cron) {
 			return bad("Invalid cron expression")
 		}
 	}

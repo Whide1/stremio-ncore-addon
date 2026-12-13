@@ -19,6 +19,7 @@ import (
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/env"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/logging"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/ncore"
+	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/scheduler"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/stream"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/torbox"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/torboxstore"
@@ -82,18 +83,28 @@ func run() error {
 		HTTPSPort:       cfg.HTTPSPort,
 		LocalIPHostname: cfg.LocalIPHostname,
 	}
+	sched := scheduler.New(func(ctx context.Context) {
+		// DeleteUnnecessary logs each deletion and failure itself.
+		if _, err := store.DeleteUnnecessary(ctx); err != nil {
+			slog.Error("Failed to clean up unnecessary torrents", "error", err)
+		}
+	})
+	if err := applyStoredConfig(ctx, configStore, sched); err != nil {
+		slog.Error("Failed to schedule hit-and-run cleanup", "error", err)
+	}
 	torboxClient := &torbox.Client{BaseURL: cfg.TorboxAPIURL}
 
 	srv := &http.Server{
 		Addr: fmt.Sprintf(":%d", cfg.Port),
 		Handler: newRouter(Deps{
-			Auth:     &auth.Auth{Users: users, Sessions: &auth.Sessions{DB: database}},
-			Users:    users,
-			Config:   configStore,
-			Torbox:   torboxClient,
-			Ncore:    ncoreClient,
-			Cinemeta: &stream.Cinemeta{BaseURL: cfg.CinemetaURL, HTTP: &http.Client{Timeout: 10 * time.Second}},
-			Torrents: store,
+			Auth:           &auth.Auth{Users: users, Sessions: &auth.Sessions{DB: database}},
+			Users:          users,
+			Config:         configStore,
+			Torbox:         torboxClient,
+			Ncore:          ncoreClient,
+			Cinemeta:       &stream.Cinemeta{BaseURL: cfg.CinemetaURL, HTTP: &http.Client{Timeout: 10 * time.Second}},
+			Torrents:       store,
+			OnConfigChange: sched.Apply,
 			// Shares the store's nCore source: one nCore client per process.
 			TorboxStore: &torboxstore.Store{DB: database, Torbox: torboxClient, Config: configStore, Ncore: store.Ncore},
 		}),
@@ -124,5 +135,28 @@ func run() error {
 	slog.Info("shutting down")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	return srv.Shutdown(shutdownCtx)
+	err = srv.Shutdown(shutdownCtx)
+
+	// Let a running cleanup finish (it is canceled first) before the engine
+	// and database close under it, but never past the shutdown timeout.
+	select {
+	case <-sched.Stop().Done():
+	case <-shutdownCtx.Done():
+		slog.Warn("cleanup job still running at shutdown")
+	}
+	return err
+}
+
+// applier receives the stored configuration at startup.
+type applier interface{ Apply(*config.Config) }
+
+// applyStoredConfig schedules jobs from the saved configuration; with none
+// saved yet, Apply gets nil.
+func applyStoredConfig(ctx context.Context, s *config.Store, a applier) error {
+	c, err := s.Get(ctx)
+	if err != nil {
+		return err
+	}
+	a.Apply(c)
+	return nil
 }

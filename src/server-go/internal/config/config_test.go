@@ -167,6 +167,12 @@ func TestSetupValidation(t *testing.T) {
 		{"bad cron", func(m map[string]any) {
 			m["deleteAfterHitnrun"] = map[string]any{"enabled": true, "cron": "not a cron"}
 		}, 400, "Invalid cron expression"},
+		{"descriptor cron", func(m map[string]any) {
+			m["deleteAfterHitnrun"] = map[string]any{"enabled": true, "cron": "@daily"}
+		}, 400, "Invalid cron expression"},
+		{"six field cron", func(m map[string]any) {
+			m["deleteAfterHitnrun"] = map[string]any{"enabled": true, "cron": "0 0 3 * * *"}
+		}, 400, "Invalid cron expression"},
 		{"torbox no key", func(m map[string]any) { m["downloadTarget"] = "torbox" }, 400, "TorBox API key is required."},
 		{"disabled bad cron", func(m map[string]any) {
 			m["deleteAfterHitnrun"] = map[string]any{"enabled": false, "cron": "not a cron"}
