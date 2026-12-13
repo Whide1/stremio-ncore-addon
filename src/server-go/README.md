@@ -84,6 +84,7 @@ It prints `OK <id>` per match, or a unified diff, and exits 1 on any difference 
 Phase 3 (playback, cleanup, HTTPS):
 
 - The hit-and-run cleanup job is also scheduled at startup from the saved configuration. The TS server only schedules it after a configuration save.
+- The cleanup job (and `GET /api/torrents/unnecessary`) skips a torrent that is being streamed, even when its latest view is older than 2 hours. A player keeps one range request open for a whole film, so the view recorded when it started can age out while it plays. Each torrent is also checked again just before it is deleted, so one viewed or opened after the list was made is skipped. The TS server only looks at the view times.
 - Cron expressions must be exactly 5 fields with no `@` descriptors, like the TS `isValidCron`. A step too large for the cron library (for example `*/99999999999999999999`) passes validation as in TS, but the scheduler logs it and schedules nothing.
 - An HTTPS handshake for a hostname that is not under `LOCAL_IP_HOSTNAME` (or with no SNI) fails immediately. The TS server never answers the SNI callback, so such handshakes hang.
 - Local streaming reads in responsive mode, so the player may get bytes before their piece is verified. A piece that then fails its hash check is downloaded again. The TS server (WebTorrent) waits for verified pieces.

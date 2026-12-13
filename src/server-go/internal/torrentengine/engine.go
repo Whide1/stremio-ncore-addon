@@ -10,6 +10,7 @@ import (
 	"path"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	g "github.com/anacrolix/generics"
@@ -171,7 +172,7 @@ func (e *Engine) Add(ctx context.Context, torrentFile []byte, bf Bitfield) (*Tor
 		if strings.Contains(f.FileInfo().Attr, "p") { // BEP 47 padding
 			continue
 		}
-		t.files = append(t.files, File{e: e, f: f})
+		t.files = append(t.files, File{e: e, t: t, f: f})
 	}
 	e.mu.Lock()
 	e.torrents[hash] = t
@@ -242,6 +243,18 @@ type Torrent struct {
 	files   []File
 	stop    chan struct{} // closed by Drop
 	stopped chan struct{} // closed when the preload watcher returns
+	readers atomic.Int64  // File readers not yet closed
+}
+
+// OpenReaders is how many readers of the torrent's files are open: it is
+// being streamed while this is above 0.
+func (t *Torrent) OpenReaders() int { return int(t.readers.Load()) }
+
+// InUse reports whether the torrent with the given lowercase hex info hash is
+// in the engine with open readers.
+func (e *Engine) InUse(infoHash string) bool {
+	t, ok := e.Get(infoHash)
+	return ok && t.OpenReaders() > 0
 }
 
 // InfoHash is the lowercase hex v1 info hash.
@@ -270,6 +283,7 @@ func (t *Torrent) Files() []File { return t.files }
 // File is a file of a Torrent.
 type File struct {
 	e *Engine
+	t *Torrent
 	f *torrent.File
 }
 
@@ -294,13 +308,27 @@ func (f File) Progress() float64 { return progress(f.f.BytesCompleted(), f.f.Len
 
 // NewReader returns a reader of the file's data. Reads block until the data
 // is downloaded, or fail when ctx is done. While it is open the pieces at and
-// ahead of its position are prioritized. Close it when done.
+// ahead of its position are prioritized, and the torrent counts it in
+// OpenReaders. Close it when done.
 func (f File) NewReader(ctx context.Context) io.ReadSeekCloser {
 	r := f.f.NewReader()
 	r.SetContext(ctx)
 	r.SetResponsive()
 	r.SetReadahead(f.e.readahead)
-	return r
+	f.t.readers.Add(1)
+	return &countedReader{Reader: r, t: f.t}
+}
+
+// countedReader leaves its torrent's OpenReaders on its first Close.
+type countedReader struct {
+	torrent.Reader
+	t    *Torrent
+	once sync.Once
+}
+
+func (r *countedReader) Close() error {
+	r.once.Do(func() { r.t.readers.Add(-1) })
+	return r.Reader.Close()
 }
 
 // sizedBitfield returns a copy of bf exactly ceil(pieces/8) bytes long, the

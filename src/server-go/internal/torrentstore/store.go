@@ -63,6 +63,7 @@ type Store struct {
 	// Test seams, nil in production.
 	afterDrop        func()             // Delete, between Engine.Drop and removing the files
 	removeAll        func(string) error // Delete; os.RemoveAll when nil
+	afterList        func()             // DeleteUnnecessary, after listing
 	waitingForDelete func()             // GetOrAdd, before it waits for a Delete
 }
 

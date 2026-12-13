@@ -512,6 +512,40 @@ func TestDropAndReAdd(t *testing.T) {
 	}
 }
 
+// The cleanup job asks whether a torrent is being streamed: every open
+// reader of any of its files counts until it is closed (once).
+func TestOpenReaders(t *testing.T) {
+	fx := makeFixture(t, 32<<10, map[string]int{"a.bin": 100 << 10, "sub/b.bin": 1 << 20})
+	e, tor := addSeeder(t, fx, nil)
+	hash := tor.InfoHash()
+	if n := tor.OpenReaders(); n != 0 || e.InUse(hash) {
+		t.Fatalf("fresh torrent: %d readers, in use %v", n, e.InUse(hash))
+	}
+
+	r1 := fileByPath(t, tor, "a.bin").NewReader(context.Background())
+	r2 := fileByPath(t, tor, "sub/b.bin").NewReader(context.Background())
+	if n := tor.OpenReaders(); n != 2 || !e.InUse(hash) {
+		t.Fatalf("two readers open: %d readers, in use %v", n, e.InUse(hash))
+	}
+	buf := make([]byte, 10)
+	if _, err := io.ReadFull(r1, buf); err != nil || !bytes.Equal(buf, fx.files["a.bin"][:10]) {
+		t.Fatalf("read through counted reader: %v", err)
+	}
+
+	_ = r1.Close()
+	_ = r1.Close() // a second Close must not count twice
+	if n := tor.OpenReaders(); n != 1 || !e.InUse(hash) {
+		t.Fatalf("one reader open: %d readers, in use %v", n, e.InUse(hash))
+	}
+	_ = r2.Close()
+	if n := tor.OpenReaders(); n != 0 || e.InUse(hash) {
+		t.Fatalf("all closed: %d readers, in use %v", n, e.InUse(hash))
+	}
+	if e.InUse("0000000000000000000000000000000000000000") {
+		t.Fatal("unknown torrent in use")
+	}
+}
+
 func TestAddInvalidTorrent(t *testing.T) {
 	e := newTestEngine(t, t.TempDir(), nil)
 	if _, err := e.Add(context.Background(), []byte("not bencode"), nil); err == nil {

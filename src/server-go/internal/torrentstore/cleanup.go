@@ -35,7 +35,10 @@ type DeleteResult struct {
 }
 
 // Unnecessary lists the stored torrents nobody viewed within the last two
-// hours (or ever) that nCore does not require seeding.
+// hours (or ever) that nCore does not require seeding and that are not being
+// streamed (no open engine reader). The last rule is not in TS: a player
+// keeps one range request open for a whole film, so its only view can be
+// older than two hours while it plays.
 func (s *Store) Unnecessary(ctx context.Context) ([]Unnecessary, error) {
 	seedRequired, err := s.Ncore.SeedRequiredInfoHashes(ctx)
 	if err != nil {
@@ -58,7 +61,7 @@ func (s *Store) Unnecessary(ctx context.Context) ([]Unnecessary, error) {
 		if err := rows.Scan(&u.InfoHash, &u.Name); err != nil {
 			return nil, fmt.Errorf("reading unnecessary torrents: %w", err)
 		}
-		if !slices.Contains(seedRequired, u.InfoHash) {
+		if !slices.Contains(seedRequired, u.InfoHash) && !s.Engine.InUse(u.InfoHash) {
 			out = append(out, u)
 		}
 	}
@@ -76,10 +79,23 @@ func (s *Store) DeleteUnnecessary(ctx context.Context) (DeleteResult, error) {
 	if err != nil {
 		return res, err
 	}
+	if s.afterList != nil {
+		s.afterList()
+	}
 	for _, u := range list {
 		label := u.Name
 		if label == "" {
 			label = u.InfoHash
+		}
+		// The list may be stale by now: skip a torrent viewed or opened
+		// for streaming since.
+		if busy, err := s.inUseSince(ctx, u.InfoHash); err != nil || busy {
+			if err != nil {
+				slog.Warn(`Skipping unnecessary torrent: "`+label+`"`, "error", err)
+			} else {
+				slog.Info(`Skipping unnecessary torrent in use: "` + label + `"`)
+			}
+			continue
 		}
 		if err := s.Delete(ctx, u.InfoHash); err != nil {
 			slog.Error(`Failed to delete unnecessary torrent: "`+label+`"`, "error", err, "cause", errors.Unwrap(err))
@@ -92,6 +108,21 @@ func (s *Store) DeleteUnnecessary(ctx context.Context) (DeleteResult, error) {
 		res.Deleted = append(res.Deleted, u)
 	}
 	return res, nil
+}
+
+// inUseSince reports whether the torrent is streamed now or was viewed within
+// the last two hours.
+func (s *Store) inUseSince(ctx context.Context, infoHash string) (bool, error) {
+	if s.Engine.InUse(infoHash) {
+		return true, nil
+	}
+	cutoff := s.now().UnixMilli() - unnecessaryAfter.Milliseconds()
+	var recent bool
+	err := s.DB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM users_torrents WHERE torrent_info_hash = ? AND updated_at > ?)`, infoHash, cutoff).Scan(&recent)
+	if err != nil {
+		return false, fmt.Errorf("checking recent views of %s: %w", infoHash, err)
+	}
+	return recent, nil
 }
 
 // deleteDir returns the directory (or single file) to delete for a torrent
