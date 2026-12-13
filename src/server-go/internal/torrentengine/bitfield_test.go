@@ -130,3 +130,40 @@ func TestCompletionConcurrent(t *testing.T) {
 		t.Fatalf("onChange calls = %d", n)
 	}
 }
+
+func TestCompletionPaddedWebTorrentBitfield(t *testing.T) {
+	var h metainfo.Hash
+	h[1] = 0xcd
+	// 10 pieces, all verified, in a buffer padded well past ceil(10/8)=2 bytes.
+	padded := Bitfield{0xFF, 0xC0, 0, 0, 0, 0, 0, 0}
+	c := NewCompletion(nil)
+	c.Load(h.HexString(), padded)
+	for i := 0; i < 10; i++ {
+		if got, _ := c.Get(key(h, i)); !got.Ok || !got.Complete {
+			t.Fatalf("piece %d: %+v", i, got)
+		}
+	}
+	for _, i := range []int{10, 15, 63, 64} {
+		if got, _ := c.Get(key(h, i)); got.Complete {
+			t.Fatalf("pad bit %d read as complete", i)
+		}
+	}
+	if err := c.Set(key(h, 3), g.Some(false)); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := c.Get(key(h, 3)); got.Complete {
+		t.Fatal("clear on padded field failed")
+	}
+}
+
+func TestCompletionUnload(t *testing.T) {
+	var h metainfo.Hash
+	h[2] = 0xef
+	c := NewCompletion(nil)
+	c.Load(h.HexString(), Bitfield{0xFF})
+	c.Unload(h.HexString())
+	if got, _ := c.Get(key(h, 0)); !got.Ok || got.Complete {
+		t.Fatalf("unloaded torrent still complete: %+v", got)
+	}
+	c.Unload("unknown") // no-op
+}
