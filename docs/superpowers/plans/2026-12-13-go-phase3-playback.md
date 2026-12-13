@@ -46,7 +46,7 @@ src/server-go/internal/
     store.go  store_test.go
   static/            embedded copies of the two public files the server must serve
     static.go  static_test.go  torbox-downloading.mp4  stremio-ncore-addon-logo-rounded.png
-  scheduler/         hit-and-run cleanup cron
+  scheduler/         hit-and-run cleanup cron + TorBox seed-limit job
     scheduler.go  scheduler_test.go
   tlsserver/         HTTPS listener with local-ip certificates
     tlsserver.go  tlsserver_test.go
@@ -270,6 +270,28 @@ CI's `oxfmt --check` fails on the Go test fixtures and plan documents added in P
 - [ ] **Step 3:** Implement and wire.
 - [ ] **Step 4:** `go test -race ./...` → PASS.
 - [ ] **Step 5: Commit** `feat(server-go): schedule hit-and-run cleanup`.
+
+### Task 8b: TorBox seeding limit (user request)
+
+The user wants TorBox to seed every torrent the addon adds for 10 days, then stop. TorBox has no per-torrent or account setting for a seeding duration; it has `seed=2` (always seed) on create, which the addon already sends, and a `stop_seeding` control operation. The addon enforces the limit itself. This is new behaviour; the TS server has no equivalent.
+
+**Files:**
+- Modify: `internal/env/env.go` (+ test), `internal/torbox/torbox.go` (+ test), `internal/torboxstore/store.go` (+ test), `main.go`, `README.md`
+
+**Interfaces:**
+- Consumes: `torbox.Client.ListTorrents`, `torboxstore.Store`, `scheduler` package from Task 8.
+- Produces:
+  - Env `TORBOX_SEED_DAYS` (integer ≥ 0, default `10`; `0` disables the limit) → `Env.TorboxSeedDays int`.
+  - `func (c *Client) StopSeeding(ctx, key string, torrentID int64) error` — `POST /v1/api/torrents/controltorrent` JSON `{"torrent_id": <id>, "operation": "stop_seeding"}`; action `stop seeding torrent <id>` in error messages; key only in the Authorization header.
+  - `torbox.Torrent` gains `Seeding bool` (true while TorBox reports it uploading/seeding — check the real `download_state` values in TorBox's API docs, e.g. `uploading`, `seeding`, and the `active` flag) and `FinishedAt *time.Time` if the mylist response carries a completion timestamp (e.g. `cached_at`/`updated_at` — use only a field that clearly means "download finished"; otherwise nil).
+  - `func (s *torboxstore.Store) EnforceSeedLimit(ctx context.Context, days int, now time.Time) (stopped []string, err error)` — if the target is not `torbox`, there is no key, or `days == 0`: do nothing. Otherwise one `ListTorrents` call; for each torrent whose hash is in `torbox_torrents` and is `Seeding`, with age measured from `FinishedAt` when known else the mapping's `created_at`, older than `days*24h` → `StopSeeding`; log each stop (name + id, never the key); one failure does not stop the rest (collect, log, return a joined error).
+  - Scheduling: run once at startup (after 1 min) and then every 24 h via the Task 8 scheduler package (a separate entry from the cleanup cron); stopped on shutdown.
+
+- [ ] **Step 1: Write failing tests:** env default 10, `0` accepted, negative rejected; `StopSeeding` request shape via `httptest`; `EnforceSeedLimit` with a fake TorBox: torrent added 11 days ago and seeding → stopped; 9 days → kept; not in the mapping table → never touched; already not seeding → no call; `FinishedAt` 9 days ago but mapping 11 days ago → kept; local target → no API calls; one `StopSeeding` failure → the others still stopped and an error returned.
+- [ ] **Step 2:** `go test ./internal/env/ ./internal/torbox/ ./internal/torboxstore/` → FAIL.
+- [ ] **Step 3:** Implement and wire; README documents `TORBOX_SEED_DAYS` and that TorBox may stop earlier if the plan's own limit is shorter.
+- [ ] **Step 4:** `go test -race ./...` → PASS.
+- [ ] **Step 5: Commit** `feat(server-go): stop TorBox seeding after TORBOX_SEED_DAYS`.
 
 ### Task 9: HTTPS listener, graceful shutdown, Docker
 
