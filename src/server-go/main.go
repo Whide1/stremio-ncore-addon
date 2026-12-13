@@ -4,9 +4,11 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -21,6 +23,7 @@ import (
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/ncore"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/scheduler"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/stream"
+	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/tlsserver"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/torbox"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/torboxstore"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/torrentengine"
@@ -43,14 +46,22 @@ func run() error {
 
 	slog.SetDefault(logging.New(cfg.LogLevel, os.Stderr))
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(context.Background(),
+		syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT)
 	defer stop()
 
 	database, err := db.Open(ctx, db.PathFor(cfg.AddonDir))
 	if err != nil {
 		return fmt.Errorf("open database: %w", err)
 	}
-	defer func() { _ = database.Close() }()
+	// Until the shutdown sequence takes over, startup failures close what
+	// was opened (deferred calls run last-in first: engine, then database).
+	handedOff := false
+	defer func() {
+		if !handedOff {
+			_ = database.Close()
+		}
+	}()
 
 	users := &user.Store{DB: database}
 	ncoreClient := ncore.New(cfg.NcoreURL, cfg.NcoreUsername, cfg.NcorePassword)
@@ -73,9 +84,11 @@ func run() error {
 		return fmt.Errorf("start torrent engine: %w", err)
 	}
 	store.Engine = engine
-	// Closing the engine flushes bitfields through the store, so it must
-	// happen before the database closes (deferred calls run last-in first).
-	defer func() { _ = engine.Close() }()
+	defer func() {
+		if !handedOff {
+			_ = engine.Close()
+		}
+	}()
 
 	configStore := &config.Store{
 		DB:              database,
@@ -94,57 +107,85 @@ func run() error {
 	}
 	torboxClient := &torbox.Client{BaseURL: cfg.TorboxAPIURL}
 
-	srv := &http.Server{
-		Addr: fmt.Sprintf(":%d", cfg.Port),
-		Handler: newRouter(Deps{
-			Auth:           &auth.Auth{Users: users, Sessions: &auth.Sessions{DB: database}},
-			Users:          users,
-			Config:         configStore,
-			Torbox:         torboxClient,
-			Ncore:          ncoreClient,
-			Cinemeta:       &stream.Cinemeta{BaseURL: cfg.CinemetaURL, HTTP: &http.Client{Timeout: 10 * time.Second}},
-			Torrents:       store,
-			OnConfigChange: sched.Apply,
-			// Shares the store's nCore source: one nCore client per process.
-			TorboxStore: &torboxstore.Store{DB: database, Torbox: torboxClient, Config: configStore, Ncore: store.Ncore},
-		}),
+	handler := newRouter(Deps{
+		Auth:           &auth.Auth{Users: users, Sessions: &auth.Sessions{DB: database}},
+		Users:          users,
+		Config:         configStore,
+		Torbox:         torboxClient,
+		Ncore:          ncoreClient,
+		Cinemeta:       &stream.Cinemeta{BaseURL: cfg.CinemetaURL, HTTP: &http.Client{Timeout: 10 * time.Second}},
+		Torrents:       store,
+		OnConfigChange: sched.Apply,
+		// Shares the store's nCore source: one nCore client per process.
+		TorboxStore: &torboxstore.Store{DB: database, Torbox: torboxClient, Config: configStore, Ncore: store.Ncore},
+	})
+	httpSrv := &http.Server{
+		Addr:              fmt.Sprintf(":%d", cfg.Port),
+		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
+	certs := &tlsserver.Certs{Hostname: cfg.LocalIPHostname, KeysURL: cfg.LocalIPKeysURL}
+	httpsSrv := &http.Server{
+		Addr:              fmt.Sprintf(":%d", cfg.HTTPSPort),
+		Handler:           handler,
+		TLSConfig:         &tls.Config{GetCertificate: certs.GetCertificate, MinVersion: tls.VersionTLS12},
+		ReadHeaderTimeout: 10 * time.Second,
+		// Handshake failures (scanners, other hostnames) are routine; the
+		// certificate fetch logs its own errors.
+		ErrorLog: slog.NewLogLogger(slog.Default().Handler(), slog.LevelDebug),
+	}
 
-	errCh := make(chan error, 1)
+	// Startup background work stops on shutdown, not only on a signal.
+	bgCtx, cancelBackground := context.WithCancel(context.Background())
+	defer cancelBackground()
+	bgDone := make(chan struct{})
 	go func() {
-		slog.Info("HTTP server started", "port", cfg.Port)
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			errCh <- err
-		}
-		close(errCh)
-	}()
-
-	go func() {
-		if err := store.LoadExisting(ctx); err != nil {
+		defer close(bgDone)
+		if err := store.LoadExisting(bgCtx); err != nil && bgCtx.Err() == nil {
 			slog.Error("Failed to load existing torrents", "error", err)
 		}
 	}()
 
+	serveErr := make(chan error, 2)
+	serve := func(name string, srv *http.Server, serveOn func(net.Listener) error) {
+		ln, err := net.Listen("tcp", srv.Addr)
+		if err == nil {
+			slog.Info(name+" server started", "port", ln.Addr().(*net.TCPAddr).Port)
+			err = serveOn(ln)
+		}
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			serveErr <- fmt.Errorf("%s server: %w", name, err)
+		}
+	}
+	go serve("HTTP", httpSrv, httpSrv.Serve)
+	go serve("HTTPS", httpsSrv, func(ln net.Listener) error { return httpsSrv.ServeTLS(ln, "", "") })
+
+	var listenErr error
 	select {
-	case err := <-errCh:
-		return err
+	case listenErr = <-serveErr:
+		slog.Error("Server listener failed; shutting down", "error", listenErr)
 	case <-ctx.Done():
+		slog.Info("Received shutdown signal; beginning graceful shutdown.")
 	}
+	stop() // a second signal kills the process the default way
 
-	slog.Info("shutting down")
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	err = srv.Shutdown(shutdownCtx)
-
-	// Let a running cleanup finish (it is canceled first) before the engine
-	// and database close under it, but never past the shutdown timeout.
-	select {
-	case <-sched.Stop().Done():
-	case <-shutdownCtx.Done():
-		slog.Warn("cleanup job still running at shutdown")
+	handedOff = true
+	l := &lifecycle{
+		cancelBackground: cancelBackground,
+		stopScheduler:    sched.Stop,
+		servers:          []server{httpSrv, httpsSrv},
+		background:       bgDone,
+		closeEngine:      engine.Close,
+		closeDB:          database.Close,
 	}
-	return err
+	if err := l.shutdown(shutdownTimeout); err != nil {
+		return errors.Join(listenErr, fmt.Errorf("graceful shutdown did not complete cleanly: %w", err))
+	}
+	if listenErr != nil {
+		return listenErr
+	}
+	slog.Info("Graceful shutdown complete.")
+	return nil
 }
 
 // applier receives the stored configuration at startup.

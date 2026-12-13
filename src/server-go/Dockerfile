@@ -28,7 +28,7 @@ COPY --from=build --chown=nonroot:nonroot /out/addon /addon
 
 ENV ADDON_DIR=/addon
 VOLUME /addon
-EXPOSE 3000
+EXPOSE 3000 3443 6881/tcp 6881/udp
 
 USER nonroot:nonroot
 ENTRYPOINT ["/server"]

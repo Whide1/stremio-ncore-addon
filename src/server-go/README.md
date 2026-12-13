@@ -9,7 +9,8 @@ the change here too.
 ## Layout
 
 ```
-main.go            entry point (HTTP server, graceful shutdown)
+main.go            entry point (HTTP and HTTPS servers)
+shutdown.go        graceful shutdown sequence
 router.go          chi router, CORS; module routes mount under /api
 internal/env/      environment config, mirrors ../server/env/env.ts
 internal/logging/  slog setup
@@ -27,6 +28,7 @@ internal/media/    stream type and supported media extensions
 internal/ncore/    nCore client (login, search, details) and torrent model
 internal/stream/   stream building, ordering, Cinemeta and the stream list route
 internal/manifest/ Stremio manifest routes
+internal/tlsserver/ HTTPS certificates from the local-ip keys endpoint
 scripts/           compare-streams.sh, the parity check below
 ```
 
@@ -79,20 +81,48 @@ It prints `OK <id>` per match, or a unified diff, and exits 1 on any difference 
 - Invalid requests that the TS server answers with a 400 get a plain-text 400 body.
 - 500 bodies for unexpected internal errors carry the Go error text. The TS server returns generic messages such as `fetch failed`.
 
+Phase 3 (playback, cleanup, HTTPS):
+
+- The hit-and-run cleanup job is also scheduled at startup from the saved configuration. The TS server only schedules it after a configuration save.
+- Cron expressions must be exactly 5 fields with no `@` descriptors, like the TS `isValidCron`. A step too large for the cron library (for example `*/99999999999999999999`) passes validation as in TS, but the scheduler logs it and schedules nothing.
+- An HTTPS handshake for a hostname that is not under `LOCAL_IP_HOSTNAME` (or with no SNI) fails immediately. The TS server never answers the SNI callback, so such handshakes hang.
+- Local streaming reads in responsive mode, so the player may get bytes before their piece is verified. A piece that then fails its hash check is downloaded again. The TS server (WebTorrent) waits for verified pieces.
+- TorBox playback is unchanged: the placeholder video while TorBox downloads, then a 302 to the CDN link.
+- `Range` headers are parsed exactly like `range-parser` 2.0.0 (416 for unsatisfiable ranges, the first range of a multi-range header, huge values treated as range-parser treats them).
+- Shutdown handles SIGINT, SIGTERM, SIGHUP and SIGQUIT and also runs when a listener fails (for example a port already in use). It is bounded by 10 s and exits 1 on any failure or timeout, like `shutdown.ts`.
+
 ## Docker
 
 The image is a static binary on `gcr.io/distroless/static-debian13:nonroot` (about 25 MB). Build it from this folder:
 
 ```sh
 docker build -t stremio-ncore-addon-go src/server-go          # from the repo root
-docker run -p 3000:3000 -v sna-go-data:/addon \
+docker run -p 3000:3000 -p 3443:3443 -p 6881:6881/tcp -p 6881:6881/udp \
+  -v sna-go-data:/addon \
   -e NCORE_USERNAME=... -e NCORE_PASSWORD=... stremio-ncore-addon-go
 ```
 
-It runs as the distroless `nonroot` user (uid 65532) and stores its data in `/addon`. The TS image runs as root, so to reuse its existing volume, give that volume to uid 65532 once:
+Ports (the TS image exposes the same numbers, with 6881 as TCP only):
 
-```sh
-docker run --rm -v <volume>:/addon busybox chown -R 65532:65532 /addon
-```
+| Port         | Env var        | Use                                               |
+| ------------ | -------------- | ------------------------------------------------- |
+| 3000         | `PORT`         | HTTP                                              |
+| 3443         | `HTTPS_PORT`   | HTTPS with the `local-ip` certificate             |
+| 6881 tcp/udp | `TORRENT_PORT` | BitTorrent peers and DHT (publish it for seeding) |
 
-Only HTTP (port 3000) is served for now; HTTPS and the torrent port come with Phase 3.
+It runs as the distroless `nonroot` user (uid 65532) and stores its data in `/addon` (`config/sna.db`, `downloads/`, `cache/`).
+
+### Moving from the TS image
+
+The TS image runs as root and uses the same `/addon` layout, so the Go image can take over its volume:
+
+1. Stop the TS container (it flushes the torrent bitfields to the database on shutdown).
+2. Give the volume to uid 65532 once:
+
+   ```sh
+   docker run --rm -v <volume>:/addon busybox chown -R 65532:65532 /addon
+   ```
+
+3. Start the Go image with the same volume and ports. Existing torrents resume from their stored bitfields without re-verification.
+
+To go back to the TS image before the Go server has applied its first new migration (see Database), stop the Go container and start the TS one on the same volume; it runs as root, so the ownership change does not matter.
