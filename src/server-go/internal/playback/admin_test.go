@@ -51,10 +51,22 @@ func (f *fakeAdmin) Delete(_ context.Context, h string) error {
 	return f.deleteErr
 }
 
+type fakeTorboxStats struct {
+	stats []torrentstore.Summary
+	err   error
+	calls int
+}
+
+func (f *fakeTorboxStats) Stats(context.Context) ([]torrentstore.Summary, error) {
+	f.calls++
+	return f.stats, f.err
+}
+
 type adminEnv struct {
 	db *sql.DB
 	r  chi.Router
 	f  *fakeAdmin
+	tb *fakeTorboxStats
 }
 
 func adminSetup(t *testing.T) *adminEnv {
@@ -64,12 +76,13 @@ func adminSetup(t *testing.T) *adminEnv {
 	a := &auth.Auth{Users: users, Sessions: &auth.Sessions{DB: d, Now: time.Now}}
 	cfg := &config.Store{DB: d, Users: users}
 	f := &fakeAdmin{}
+	tb := &fakeTorboxStats{}
 	r := chi.NewRouter()
 	r.Route("/api", func(r chi.Router) {
 		a.Routes(r)
-		adminRoutes(a, cfg, f)(r)
+		adminRoutes(a, cfg, f, tb)(r)
 	})
-	return &adminEnv{db: d, r: r, f: f}
+	return &adminEnv{db: d, r: r, f: f, tb: tb}
 }
 
 func (e *adminEnv) do(method, path, cookie string) *httptest.ResponseRecorder {
@@ -133,6 +146,30 @@ func TestListTorrents(t *testing.T) {
 	w = e.do("GET", "/api/torrents", e.login(t, "admin", "admin-pass"))
 	if strings.TrimSpace(w.Body.String()) != "[]" {
 		t.Errorf("empty body = %q, want []", w.Body)
+	}
+}
+
+func TestListTorrentsTorbox(t *testing.T) {
+	e := adminSetup(t)
+	e.setTarget(t, "torbox")
+	admin := e.login(t, "admin", "admin-pass")
+	e.tb.stats = []torrentstore.Summary{{InfoHash: "tb-hash", Name: "On TorBox", Source: "torbox", Files: []torrentstore.FileSummary{}, Viewers: []torrentstore.Viewer{}}}
+	w := e.do("GET", "/api/torrents", admin)
+	want := `[{"infoHash":"tb-hash","name":"On TorBox","progress":0,"size":0,"downloaded":0,"path":"","files":[],"viewers":[],"source":"torbox"}]`
+	if w.Code != 200 || strings.TrimSpace(w.Body.String()) != want {
+		t.Fatalf("got %d %s", w.Code, w.Body)
+	}
+	if e.f.statsCalls != 0 || e.tb.calls != 1 {
+		t.Fatalf("local stats calls %d, torbox stats calls %d", e.f.statsCalls, e.tb.calls)
+	}
+
+	e.tb.stats = nil
+	if w := e.do("GET", "/api/torrents", admin); strings.TrimSpace(w.Body.String()) != "[]" {
+		t.Fatalf("empty = %q", w.Body)
+	}
+	e.tb.err = httpx.Errorf(500, "TorBox is selected but no API key is configured.")
+	if w := e.do("GET", "/api/torrents", admin); w.Code != 500 || w.Body.String() != "TorBox is selected but no API key is configured." {
+		t.Fatalf("error = %d %q", w.Code, w.Body)
 	}
 }
 

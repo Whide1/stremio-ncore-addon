@@ -21,6 +21,7 @@ import (
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/ncore"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/stream"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/torbox"
+	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/torboxstore"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/torrentengine"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/torrentstore"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/user"
@@ -75,21 +76,26 @@ func run() error {
 	// happen before the database closes (deferred calls run last-in first).
 	defer func() { _ = engine.Close() }()
 
+	configStore := &config.Store{
+		DB:              database,
+		Users:           users,
+		HTTPSPort:       cfg.HTTPSPort,
+		LocalIPHostname: cfg.LocalIPHostname,
+	}
+	torboxClient := &torbox.Client{BaseURL: cfg.TorboxAPIURL}
+
 	srv := &http.Server{
 		Addr: fmt.Sprintf(":%d", cfg.Port),
 		Handler: newRouter(Deps{
-			Auth:  &auth.Auth{Users: users, Sessions: &auth.Sessions{DB: database}},
-			Users: users,
-			Config: &config.Store{
-				DB:              database,
-				Users:           users,
-				HTTPSPort:       cfg.HTTPSPort,
-				LocalIPHostname: cfg.LocalIPHostname,
-			},
-			Torbox:   &torbox.Client{BaseURL: cfg.TorboxAPIURL},
+			Auth:     &auth.Auth{Users: users, Sessions: &auth.Sessions{DB: database}},
+			Users:    users,
+			Config:   configStore,
+			Torbox:   torboxClient,
 			Ncore:    ncoreClient,
 			Cinemeta: &stream.Cinemeta{BaseURL: cfg.CinemetaURL, HTTP: &http.Client{Timeout: 10 * time.Second}},
 			Torrents: store,
+			// Shares the store's nCore source: one nCore client per process.
+			TorboxStore: &torboxstore.Store{DB: database, Torbox: torboxClient, Config: configStore, Ncore: store.Ncore},
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}

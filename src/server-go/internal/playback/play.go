@@ -1,5 +1,5 @@
 // Package playback serves the play route: local torrents streamed with HTTP
-// range requests.
+// range requests, or redirects to TorBox.
 package playback
 
 import (
@@ -19,6 +19,7 @@ import (
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/config"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/httpx"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/media"
+	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/torbox"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/torrentengine"
 )
 
@@ -29,6 +30,8 @@ type TorrentSource interface {
 	GetOrAdd(ctx context.Context, userID int64, imdbID string, t media.Type, sourceID, infoHash string) (*torrentengine.Torrent, error)
 	// FileSizes maps the torrent's file paths to their sizes without adding it.
 	FileSizes(ctx context.Context, infoHash, sourceID string) (map[string]int64, error)
+	// RecordView records that userID watched the torrent (TorBox mode).
+	RecordView(ctx context.Context, userID int64, infoHash string) error
 }
 
 // PlayDeps are the play route's dependencies.
@@ -36,6 +39,9 @@ type PlayDeps struct {
 	Auth     *auth.Auth
 	Config   *config.Store
 	Torrents TorrentSource
+	// Torbox and TorboxClient serve the download target "torbox".
+	Torbox       TorboxPlayer
+	TorboxClient *torbox.Client
 }
 
 type player struct {
@@ -99,7 +105,8 @@ func fileNotFound(infoHash, torrentName, filePath string) error {
 	return httpx.Errorf(http.StatusNotFound, `Could not find requested file "%s" in torrent "%s" (%s)`, filePath, torrentName, infoHash)
 }
 
-// head answers with the file's size and type without adding the torrent.
+// head answers with the file's size and type without adding the torrent. Like
+// TS, it does not branch on the download target: nothing is sent to TorBox.
 func (p *player) head(w http.ResponseWriter, r *http.Request) error {
 	q, err := parseQuery(r)
 	if err != nil {
@@ -121,12 +128,15 @@ func (p *player) head(w http.ResponseWriter, r *http.Request) error {
 }
 
 // get streams the requested byte range of a local torrent's file, always as
-// a 206.
+// a 206, or plays it through TorBox when that is the download target.
 func (p *player) get(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	q, err := parseQuery(r)
 	if err != nil {
 		return err
+	}
+	if c := config.From(ctx); c != nil && c.DownloadTarget == config.TargetTorbox {
+		return p.getTorbox(w, r, q)
 	}
 	tor, err := p.deps.Torrents.GetOrAdd(ctx, auth.UserFrom(ctx).ID, q.imdbID, q.typ, q.sourceID, q.infoHash)
 	if err != nil {

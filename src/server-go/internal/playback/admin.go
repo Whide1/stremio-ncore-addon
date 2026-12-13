@@ -21,12 +21,13 @@ type adminStore interface {
 }
 
 // AdminRoutes registers the admin-only torrent routes. Mount it under /api.
-func AdminRoutes(a *auth.Auth, cfg *config.Store, s *torrentstore.Store) func(chi.Router) {
-	return adminRoutes(a, cfg, s)
+// In TorBox mode GET /torrents lists tb's torrents.
+func AdminRoutes(a *auth.Auth, cfg *config.Store, s *torrentstore.Store, tb TorboxStats) func(chi.Router) {
+	return adminRoutes(a, cfg, s, tb)
 }
 
-func adminRoutes(a *auth.Auth, cfg *config.Store, s adminStore) func(chi.Router) {
-	h := &admin{cfg: cfg, store: s}
+func adminRoutes(a *auth.Auth, cfg *config.Store, s adminStore, tb TorboxStats) func(chi.Router) {
+	h := &admin{cfg: cfg, store: s, tb: tb}
 	return func(r chi.Router) {
 		g := r.With(a.RequireSession(auth.AdminOnly))
 		g.Get("/torrents", httpx.Handle(h.list))
@@ -40,6 +41,7 @@ func adminRoutes(a *auth.Auth, cfg *config.Store, s adminStore) func(chi.Router)
 type admin struct {
 	cfg   *config.Store
 	store adminStore
+	tb    TorboxStats
 }
 
 func (h *admin) torbox(r *http.Request) (bool, error) {
@@ -55,16 +57,16 @@ func (h *admin) list(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	out := []torrentstore.Summary{}
-	// TorBox stats are added with the TorBox store.
-	if !torbox {
-		stats, err := h.store.Stats(r.Context())
-		if err != nil {
-			return err
-		}
-		if stats != nil {
-			out = stats
-		}
+	stats := h.store.Stats
+	if torbox {
+		stats = h.tb.Stats
+	}
+	out, err := stats(r.Context())
+	if err != nil {
+		return err
+	}
+	if out == nil {
+		out = []torrentstore.Summary{}
 	}
 	httpx.WriteJSON(w, http.StatusOK, out)
 	return nil

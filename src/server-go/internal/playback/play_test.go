@@ -240,6 +240,15 @@ type fakeSource struct {
 	sizesErr  error
 	calls     []getOrAddCall
 	sizeCalls []string
+	views     []string // "<userID>/<infoHash>"
+	viewErr   error
+}
+
+func (f *fakeSource) RecordView(_ context.Context, userID int64, infoHash string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.views = append(f.views, strconv.FormatInt(userID, 10)+"/"+infoHash)
+	return f.viewErr
 }
 
 func (f *fakeSource) GetOrAdd(_ context.Context, userID int64, imdbID string, t media.Type, sourceID, infoHash string) (*torrentengine.Torrent, error) {
