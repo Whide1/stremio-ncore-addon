@@ -17,6 +17,8 @@ internal/env/    environment config, mirrors ../server/env/env.ts
 New packages go under `internal/`, one per module of the TS server
 (`auth`, `config`, `manifest`, `ncore`, `stream`, `torbox`, `torrent`, `user`, `db`).
 
+`internal/torbox` uses the official TorBox Go SDK; go.mod needs `replace torbox-sdk-go => github.com/TorBox-App/torbox-sdk-go v1.0.6` because the SDK declares module path `torbox-sdk-go`.
+
 ## Commands
 
 Run these from `src/server-go`:
