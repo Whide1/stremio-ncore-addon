@@ -482,3 +482,45 @@ func TestListUsesRemoteURLForRemoteHost(t *testing.T) {
 		t.Fatal(b.Streams[0].URL)
 	}
 }
+
+func TestListPercentEncodedIMDbID(t *testing.T) {
+	g := newRig(t, dbtest.Fixture(t))
+	pack := &ncore.Torrent{
+		SourceID: "9", Name: "Show.S02.1080p", InfoHash: testHash, Category: "hdser", Seeders: 5,
+		Files: []torrentfile.File{
+			{Name: "Show.S02E01.1080p.mkv", Path: "Show.S02.1080p/Show.S02E01.1080p.mkv", Length: 900},
+			{Name: "Show.S02E03.1080p.mkv", Path: "Show.S02.1080p/Show.S02E03.1080p.mkv", Length: 800},
+		},
+	}
+	g.s.byIMDb = []*ncore.Torrent{pack}
+	b := decode(t, g.get("/api/auth/"+aliceAPIToken+"/stream/series/tt1%3A2%3A3.json"))
+	if !slices.Equal(g.s.calls, []searchCall{{"imdb", "tt1", media.Series}}) {
+		t.Fatalf("calls %+v", g.s.calls)
+	}
+	if len(b.Streams) != 1 || *b.Streams[0].FileIdx != 1 {
+		t.Fatalf("%+v", b)
+	}
+
+	g.s.calls = nil
+	g.s.byIMDb = []*ncore.Torrent{tsMovie()}
+	b = decode(t, g.get("/api/auth/"+aliceAPIToken+"/stream/m%6Fvie/tt1234567%2Ejson"))
+	if !slices.Equal(g.s.calls, []searchCall{{"imdb", "tt1234567", media.Movie}}) || len(b.Streams) != 1 {
+		t.Fatalf("calls %+v body %+v", g.s.calls, b)
+	}
+}
+
+func TestListMalformedEscape(t *testing.T) {
+	g := newRig(t, dbtest.Fixture(t))
+	// net/http rejects malformed escapes before routing, so build the URL by hand.
+	r := httptest.NewRequest("GET", "/", nil)
+	r.URL.Path = "/api/auth/" + aliceAPIToken + "/stream/movie/tt1%ZZ"
+	r.URL.RawPath = r.URL.Path
+	w := httptest.NewRecorder()
+	g.r.ServeHTTP(w, r)
+	if w.Code != http.StatusBadRequest || w.Body.String() != "Invalid IMDb ID" {
+		t.Fatalf("got %d %q", w.Code, w.Body)
+	}
+	if len(g.s.calls) != 0 {
+		t.Fatal("searched")
+	}
+}

@@ -94,7 +94,7 @@ func isSelf(r *http.Request, u *user.User) bool {
 func (a *Auth) RequireURLToken(adminOnly bool) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			u, err := a.Users.ByToken(r.Context(), chi.URLParam(r, "token"))
+			u, err := a.Users.ByToken(r.Context(), httpx.PathParam(r, "token"))
 			if err != nil {
 				fail(w, r, err)
 				return

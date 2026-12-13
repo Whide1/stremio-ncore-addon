@@ -76,11 +76,11 @@ func Routes(a *auth.Auth, cfg *config.Store, s Searcher, tb TorboxLookup, meta M
 
 func (l *lister) list(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
-	typ := media.Type(chi.URLParam(r, "type"))
+	typ := media.Type(httpx.PathParam(r, "type"))
 	if !typ.Valid() {
 		return httpx.Errorf(http.StatusBadRequest, "Invalid type")
 	}
-	raw := chi.URLParam(r, "imdbId")
+	raw := httpx.PathParam(r, "imdbId")
 	if !strings.HasPrefix(raw, "tt") || !imdbIDRe.MatchString(raw) {
 		return httpx.Errorf(http.StatusBadRequest, "Invalid IMDb ID")
 	}
@@ -137,7 +137,7 @@ func (l *lister) list(w http.ResponseWriter, r *http.Request) error {
 	for i, t := range torrents {
 		idx, _ := t.SearchedFile(typ, season, episode)
 		in := FromTorrentInput{
-			Torrent: t, FileIndex: idx, Token: chi.URLParam(r, "token"), AddonURL: addonURL,
+			Torrent: t, FileIndex: idx, Token: httpx.PathParam(r, "token"), AddonURL: addonURL,
 			IMDbID: imdbID, Type: typ, IsRecommended: i == 0, PreferredLanguage: u.PreferredLanguage,
 		}
 		if isTorbox {
