@@ -41,3 +41,21 @@ go run .              # needs NCORE_USERNAME and NCORE_PASSWORD
 go test -race ./...
 go vet ./...
 ```
+
+## Docker
+
+The image is a static binary on `gcr.io/distroless/static-debian13:nonroot` (about 25 MB). Build it from this folder:
+
+```sh
+docker build -t stremio-ncore-addon-go src/server-go          # from the repo root
+docker run -p 3000:3000 -v sna-go-data:/addon \
+  -e NCORE_USERNAME=... -e NCORE_PASSWORD=... stremio-ncore-addon-go
+```
+
+It runs as the distroless `nonroot` user (uid 65532) and stores its data in `/addon`. The TS image runs as root, so to reuse its existing volume, give that volume to uid 65532 once:
+
+```sh
+docker run --rm -v <volume>:/addon busybox chown -R 65532:65532 /addon
+```
+
+Only HTTP (port 3000) is served for now; HTTPS and the torrent port come with Phase 3.
