@@ -303,6 +303,27 @@ func TestOnChangeCalled(t *testing.T) {
 	}
 }
 
+// PUT /api/config hands the saved configuration to onChange (the scheduler
+// reschedules from it); a rejected PUT does not call it.
+func TestUpdateCallsOnChangeWithUpdatedConfig(t *testing.T) {
+	e := setup(t, dbtest.Fixture(t))
+	admin := e.adminCookie(t, "admin", "admin-pass")
+	body := `{"localIp":"10.0.0.7","remoteUrl":null,"deleteAfterHitnrun":{"enabled":true,"cron":"30 4 * * *"},"downloadTarget":"local","torboxApiKey":""}`
+	expect(t, e.do("PUT", "/api/config", body, admin), 200, "")
+	if len(e.changes) != 1 {
+		t.Fatalf("onChange called %d times, want 1", len(e.changes))
+	}
+	c := e.changes[0]
+	if c == nil || c.LocalIP != "10.0.0.7" || !c.DeleteAfterHitnrun || c.DeleteAfterHitnrunCron != "30 4 * * *" || c.DownloadTarget != TargetLocal {
+		t.Fatalf("onChange got %+v", c)
+	}
+
+	expect(t, e.do("PUT", "/api/config", putBody("torbox", ""), admin), 400, "TorBox API key is required.")
+	if len(e.changes) != 1 {
+		t.Fatalf("rejected PUT called onChange: %d calls", len(e.changes))
+	}
+}
+
 func TestConcurrentSetupCreatesOnce(t *testing.T) {
 	e := setup(t, dbtest.Memory(t))
 	const n = 8
