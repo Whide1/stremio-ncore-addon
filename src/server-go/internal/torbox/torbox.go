@@ -1,32 +1,29 @@
-// Package torbox is the TorBox API client, built on the official TorBox Go
-// SDK. Phase 1 only validates API keys.
+// Package torbox is the TorBox API client. Phase 1 only validates API keys.
 package torbox
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"io"
 	"net/http"
-	"strings"
 	"time"
-
-	"torbox-sdk-go/pkg/shared"
-	"torbox-sdk-go/pkg/torboxapi"
-	"torbox-sdk-go/pkg/torboxapiconfig"
-	"torbox-sdk-go/pkg/user"
 
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/httpx"
 )
 
-const (
-	timeout      = 10 * time.Second
-	maxBodyBytes = 64 << 10
-)
+const defaultTimeout = 10 * time.Second
 
-// Client talks to the TorBox API at BaseURL.
+// Client talks to the TorBox API at BaseURL. A nil HTTP uses a client with a
+// 10 second timeout.
 type Client struct {
 	BaseURL string
+	HTTP    *http.Client
+}
+
+func (c *Client) http() *http.Client {
+	if c.HTTP != nil {
+		return c.HTTP
+	}
+	return &http.Client{Timeout: defaultTimeout}
 }
 
 func unreachable(cause error) error {
@@ -40,45 +37,29 @@ func unreachable(cause error) error {
 // ValidateKey reports whether TorBox accepts the key. Failures to get a clear
 // answer return a 502 *httpx.Error.
 func (c *Client) ValidateKey(ctx context.Context, key string) (bool, error) {
-	cfg := torboxapiconfig.NewConfig()
-	cfg.SetBaseUrl(strings.TrimRight(c.BaseURL, "/"))
-	cfg.SetTimeout(timeout)
-	cfg.SetAccessToken(key)
-
-	resp, apiErr := torboxapi.NewTorboxApi(cfg).User.GetUserData(ctx, "v1", user.GetUserDataRequestParams{})
-	if apiErr != nil {
-		if rejectsKey(apiErr) {
-			return false, nil
-		}
-		return false, unreachable(apiErr)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL+"/v1/api/user/me", nil)
+	if err != nil {
+		return false, unreachable(err)
 	}
-	if resp != nil && resp.Data.Success != nil && *resp.Data.Success {
+	req.Header.Set("Authorization", "Bearer "+key)
+	resp, err := c.http().Do(req)
+	if err != nil {
+		return false, unreachable(err)
+	}
+	defer resp.Body.Close()
+
+	var body struct {
+		Success bool    `json:"success"`
+		Error   *string `json:"error"`
+	}
+	// A body that is not JSON is treated as an empty one; the status decides.
+	_ = json.NewDecoder(resp.Body).Decode(&body)
+	if body.Success {
 		return true, nil
 	}
-	// A 2xx can still carry TorBox's own error code.
-	if resp != nil && resp.Data.Error != nil {
-		if code, ok := resp.Data.Error.Value.(string); ok && badKeyCode(code) {
-			return false, nil
-		}
+	if resp.StatusCode == http.StatusUnauthorized ||
+		(body.Error != nil && (*body.Error == "BAD_TOKEN" || *body.Error == "NO_AUTH")) {
+		return false, nil
 	}
 	return false, unreachable(nil)
-}
-
-// rejectsKey reports whether the SDK error is TorBox saying the key is bad.
-func rejectsKey(e *shared.TorboxApiError) bool {
-	if e.Metadata.StatusCode == http.StatusUnauthorized {
-		return true
-	}
-	var body struct {
-		Error *string `json:"error"`
-	}
-	dec := json.NewDecoder(io.LimitReader(bytes.NewReader(e.Body), maxBodyBytes))
-	if dec.Decode(&body) != nil || body.Error == nil {
-		return false
-	}
-	return badKeyCode(*body.Error)
-}
-
-func badKeyCode(code string) bool {
-	return code == "BAD_TOKEN" || code == "NO_AUTH"
 }

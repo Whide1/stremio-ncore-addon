@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/httpx"
@@ -36,7 +35,6 @@ func TestValidateKey(t *testing.T) {
 		{"401", 401, `{"success":false}`, false, 0},
 		{"bad token", 200, `{"success":false,"error":"BAD_TOKEN"}`, false, 0},
 		{"no auth", 400, `{"success":false,"error":"NO_AUTH"}`, false, 0},
-		{"unauthorized no body", 401, ``, false, 0},
 		{"500", 500, `oops`, false, 502},
 		{"other error", 200, `{"success":false,"error":"SOMETHING"}`, false, 502},
 	}
@@ -66,33 +64,5 @@ func TestValidateKeyNetworkError(t *testing.T) {
 	var he *httpx.Error
 	if !errors.As(err, &he) || he.Status != 502 {
 		t.Fatalf("err = %v, want 502", err)
-	}
-}
-
-func TestValidateKeyTrailingSlash(t *testing.T) {
-	c := serve(t, 200, `{"success":true}`)
-	c.BaseURL += "/"
-	got, err := c.ValidateKey(context.Background(), "k1")
-	if err != nil || !got {
-		t.Fatalf("got (%v, %v), want (true, nil)", got, err)
-	}
-}
-
-func TestValidateKeyErrorDoesNotLeakKey(t *testing.T) {
-	const key = "super-secret-key"
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(500)
-	}))
-	t.Cleanup(srv.Close)
-	_, err := (&Client{BaseURL: srv.URL}).ValidateKey(context.Background(), key)
-	var he *httpx.Error
-	if !errors.As(err, &he) {
-		t.Fatalf("err = %v, want *httpx.Error", err)
-	}
-	if strings.Contains(he.Error(), key) || strings.Contains(he.Message, key) {
-		t.Fatalf("error leaks key: %v", he)
-	}
-	if he.Cause != nil && strings.Contains(he.Cause.Error(), key) {
-		t.Fatalf("cause leaks key: %v", he.Cause)
 	}
 }

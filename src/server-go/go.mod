@@ -3,6 +3,14 @@ module github.com/Whide1/stremio-ncore-addon/src/server-go
 go 1.27.5
 
 require (
+	github.com/go-chi/chi/v5 v5.5.0
+	github.com/pressly/goose/v3 v3.30.2
+	github.com/robfig/cron/v3 v3.0.1
+	golang.org/x/crypto v0.61.0
+	modernc.org/sqlite v1.64.0
+)
+
+require (
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
@@ -16,14 +24,3 @@ require (
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
 )
-
-require (
-	github.com/go-chi/chi/v5 v5.5.0
-	github.com/pressly/goose/v3 v3.30.2
-	github.com/robfig/cron/v3 v3.0.1
-	golang.org/x/crypto v0.61.0
-	modernc.org/sqlite v1.64.0
-	torbox-sdk-go v1.0.6
-)
-
-replace torbox-sdk-go => github.com/TorBox-App/torbox-sdk-go v1.0.6
