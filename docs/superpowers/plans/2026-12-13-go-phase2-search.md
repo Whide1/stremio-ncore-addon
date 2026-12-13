@@ -27,8 +27,8 @@
 1. nCore answers with HTML instead of JSON (no results, logged out, maintenance): the stream list is empty, never a 500. (Task 6)
 2. One torrent download fails or times out among many: the other torrents still become streams. (Tasks 4, 6)
 3. Series requests: in a season pack the file for the requested episode is picked, a file whose own name is a full-season pack matches any episode of that season, sample files never match, and `series/tt123.json` without season/episode picks the biggest file. (Tasks 2, 5)
-4. The request host equals the configured `remoteUrl` host versus the local address: stream URLs use the matching base. (Task 9)
-5. nCore credentials are wrong: the stream list returns 500 text `Failed to get cookies from nCore`, and no password or cookie appears in the body or logs. (Tasks 6, 9)
+4. The request host equals the configured `remoteUrl` host versus the local address: stream URLs use the matching base. (Task 8)
+5. nCore credentials are wrong: the stream list returns 500 text `Failed to get cookies from nCore`, and no password or cookie appears in the body or logs. (Tasks 6, 8)
 
 ---
 
