@@ -880,6 +880,22 @@ func TestIsAccessible(t *testing.T) {
 	}
 }
 
+func TestIsAccessibleLogsLoginCauseNotSecrets(t *testing.T) {
+	f := newFake(t)
+	f.set(func() { f.login = func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) } })
+	logs := captureLogs(t)
+	if f.client().IsAccessible(context.Background()) {
+		t.Fatal("want not accessible")
+	}
+	out := logs.String()
+	if !strings.Contains(out, "no Set-Cookie header received") {
+		t.Errorf("login reason missing from logs: %s", out)
+	}
+	if strings.Contains(out, testPass) {
+		t.Errorf("password in logs: %s", out)
+	}
+}
+
 func TestNewDefaults(t *testing.T) {
 	c := New("https://ncore.example", "u", "p")
 	if c.HTTP == nil || c.SearchPages == nil || c.DetailPages == nil || c.Torrents == nil || c.Now == nil {

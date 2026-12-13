@@ -1,6 +1,8 @@
 package main
 
 import (
+	"database/sql"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -132,4 +134,43 @@ func TestManifestAndIssuesMounted(t *testing.T) {
 	if rec.Code != http.StatusUnauthorized {
 		t.Errorf("issues: %d", rec.Code)
 	}
+}
+
+func TestHeadOnGetRoute(t *testing.T) {
+	d := dbtest.Fixture(t)
+	h := fixtureRouter(t, d)
+	// A real server: net/http drops the body of HEAD responses.
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	resp, err := http.Head(srv.URL + "/manifest.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusOK || len(body) != 0 {
+		t.Fatalf("HEAD = %d, body %q", resp.StatusCode, body)
+	}
+}
+
+func TestAuthenticatedManifestMounted(t *testing.T) {
+	h := fixtureRouter(t, dbtest.Fixture(t))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/auth/aliceapitoken0000000000000000000/manifest.json", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `Logged in as alice.`) {
+		t.Fatalf("manifest = %d %s", rec.Code, rec.Body)
+	}
+}
+
+func fixtureRouter(t *testing.T, d *sql.DB) http.Handler {
+	t.Helper()
+	users := &user.Store{DB: d}
+	return newRouter(Deps{
+		Auth:     &auth.Auth{Users: users, Sessions: &auth.Sessions{DB: d}},
+		Users:    users,
+		Config:   &config.Store{DB: d, Users: users, HTTPSPort: 3443, LocalIPHostname: "local-ip.medicmobile.org"},
+		Torbox:   &torbox.Client{BaseURL: "http://127.0.0.1:1"},
+		Ncore:    ncore.New("http://127.0.0.1:1", "u", "p"),
+		Cinemeta: &stream.Cinemeta{BaseURL: "http://127.0.0.1:1"},
+	})
 }

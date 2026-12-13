@@ -71,6 +71,14 @@ scripts/compare-streams.sh http://localhost:3000 http://localhost:3001 <token> \
 
 It prints `OK <id>` per match, or a unified diff, and exits 1 on any difference or HTTP error.
 
+### Known deliberate differences from the TS server
+
+- nCore login, search and hit-and-run requests have a 10 s deadline and details requests a 5 s deadline. The TS server has none.
+- Search results use an in-memory cache with a 15-minute lifetime and a usability predicate (unusable results are not reused).
+- JSON bodies escape `&` as `\u0026` (Go's `encoding/json`); the decoded content is identical.
+- Invalid requests that the TS server answers with a 400 get a plain-text 400 body.
+- 500 bodies for unexpected internal errors carry the Go error text. The TS server returns generic messages such as `fetch failed`.
+
 ## Docker
 
 The image is a static binary on `gcr.io/distroless/static-debian13:nonroot` (about 25 MB). Build it from this folder:

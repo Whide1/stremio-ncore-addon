@@ -23,16 +23,26 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 # normalize reads a stream list on stdin and prints it with a placeholder for
-# the scheme and host of every stream url, in a stable layout.
+# the scheme and host of every stream url, in a stable layout. The user token
+# is replaced by *** in every string, so diffs never show it.
 normalize() {
   python3 -I -c '
 import json, re, sys
+token = sys.argv[1]
+def scrub(v):
+    if isinstance(v, str):
+        return v.replace(token, "***") if token else v
+    if isinstance(v, list):
+        return [scrub(x) for x in v]
+    if isinstance(v, dict):
+        return {scrub(k): scrub(x) for k, x in v.items()}
+    return v
 data = json.load(sys.stdin)
 for s in data.get("streams", []):
     if isinstance(s.get("url"), str):
         s["url"] = re.sub(r"^[a-zA-Z][a-zA-Z0-9+.-]*://[^/]*", "http://HOST", s["url"])
-print(json.dumps(data, sort_keys=True, indent=2, ensure_ascii=False))
-'
+print(json.dumps(scrub(data), sort_keys=True, indent=2, ensure_ascii=False))
+' "$token"
 }
 
 # redact replaces every occurrence of the token on stdin with ***.
@@ -49,7 +59,8 @@ sys.stdout.write(data.replace(t, "***") if t else data)
 # stderr. Only the display path (token redacted) is ever printed.
 fetch() {
   local base=$1 path=$2 shown=$3 out=$4 code
-  if ! code=$(curl -sS -o "$out.raw" -w '%{http_code}' "$base$path" 2>"$out.err"); then
+  # The URL goes in on stdin so the token never shows up in the process list.
+  if ! code=$(printf 'url = "%s%s"\n' "$base" "$path" | curl -sS -K - -o "$out.raw" -w '%{http_code}' 2>"$out.err"); then
     redact <"$out.err" >&2
     echo "request failed: $base$shown" >&2
     return 1

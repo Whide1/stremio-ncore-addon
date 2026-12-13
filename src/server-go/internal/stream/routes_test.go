@@ -458,6 +458,34 @@ func TestRequestBaseRemoteHost(t *testing.T) {
 	}
 }
 
+func TestRequestBaseNormalizesHost(t *testing.T) {
+	cases := []struct {
+		remote, host string
+		wantRemote   bool
+	}{
+		{"https://MyAddon.Example.com", "myaddon.example.com", true},
+		{"https://addon.example.com:443/", "addon.example.com:443", true},
+		{"https://addon.example.com:443/", "addon.example.com", true},
+		{"http://addon.example.com:80", "addon.example.com", true},
+		{"https://addon.example.com", "ADDON.example.com:443", true},
+		{"https://addon.example.com", "addon.example.com:8443", false},
+		{"https://addon.example.com:443/", "addon.example.com:80", false},
+	}
+	for _, tc := range cases {
+		remote := tc.remote
+		c := &config.Config{RemoteURL: &remote, LocalURL: fixtureLocal}
+		r := httptest.NewRequest("GET", "/api/x", nil)
+		r.Host = tc.host
+		want := fixtureLocal
+		if tc.wantRemote {
+			want = remote
+		}
+		if got := RequestBase(r, c); got != want {
+			t.Errorf("remote %q host %q: got %q, want %q", tc.remote, tc.host, got, want)
+		}
+	}
+}
+
 func TestRequestBaseLocal(t *testing.T) {
 	r := httptest.NewRequest("GET", "http://192-168-1-10.local-ip.medicmobile.org:3443/api/x", nil)
 	if got := RequestBase(r, &config.Config{LocalURL: fixtureLocal}); got != fixtureLocal {

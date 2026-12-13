@@ -29,8 +29,8 @@ func TestParseGolden(t *testing.T) {
 	if err := json.Unmarshal(raw, &golden); err != nil {
 		t.Fatal(err)
 	}
-	if len(golden) != 2 {
-		t.Fatalf("expected 2 golden entries, got %d", len(golden))
+	if len(golden) != 3 {
+		t.Fatalf("expected 3 golden entries, got %d", len(golden))
 	}
 	for file, want := range golden {
 		t.Run(file, func(t *testing.T) {
@@ -53,6 +53,20 @@ func TestParseGolden(t *testing.T) {
 				t.Errorf("files differ: got %d files, want %d", len(files), len(want.Files))
 			}
 		})
+	}
+}
+
+func TestParseSingleFile(t *testing.T) {
+	b, err := os.ReadFile("testdata/single-file.torrent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := Parse(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Files) != 1 || got.Files[0].Path != got.Name || got.Files[0].Offset != 0 {
+		t.Fatalf("files = %+v, name %q", got.Files, got.Name)
 	}
 }
 

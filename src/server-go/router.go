@@ -37,6 +37,7 @@ func newRouter(d Deps) http.Handler {
 		AllowedHeaders: []string{"*"},
 	}))
 	r.Use(middleware.Recoverer)
+	r.Use(middleware.GetHead)
 
 	r.Route("/api", func(r chi.Router) {
 		r.Get("/health", func(w http.ResponseWriter, _ *http.Request) {

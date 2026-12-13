@@ -40,17 +40,18 @@ type MetaLookup interface {
 // remote URL when the request came in on its host, else the local URL.
 func RequestBase(r *http.Request, c *config.Config) string {
 	if c.RemoteURL != nil && *c.RemoteURL != "" {
-		if u, err := url.Parse(*c.RemoteURL); err == nil && hostOf(u) == r.Host {
+		if u, err := url.Parse(*c.RemoteURL); err == nil && normHost(u.Scheme, u.Host) == normHost(u.Scheme, r.Host) {
 			return *c.RemoteURL
 		}
 	}
 	return c.LocalURL
 }
 
-// hostOf returns u's host without the scheme's default port, like JS URL.host.
-func hostOf(u *url.URL) string {
-	h := u.Host
-	if (u.Scheme == "https" && strings.HasSuffix(h, ":443")) || (u.Scheme == "http" && strings.HasSuffix(h, ":80")) {
+// normHost lowercases host and drops the scheme's default port, like the
+// host of a JS URL.
+func normHost(scheme, host string) string {
+	h := strings.ToLower(host)
+	if (scheme == "https" && strings.HasSuffix(h, ":443")) || (scheme == "http" && strings.HasSuffix(h, ":80")) {
 		h = h[:strings.LastIndexByte(h, ':')]
 	}
 	return h
