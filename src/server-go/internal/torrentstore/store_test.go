@@ -650,29 +650,91 @@ func TestDeleteSingleFileTorrent(t *testing.T) {
 	}
 }
 
-func TestDeleteFailure(t *testing.T) {
+// anacrolix creates files on first write only: a torrent that never got data
+// has a row and an engine entry but nothing on disk. Delete must still drop it
+// and remove the row, or it can never be deleted.
+func TestDeleteNothingOnDisk(t *testing.T) {
 	e := newEnv(t)
 	fx := firstMovie(t)
 	e.insertRow(t, fx.infoHash, fx.name, fx.torrent, nil)
 	if err := e.store.LoadExisting(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	// Nothing on disk: like rmSync without force, deletion fails.
+	if _, err := os.Lstat(filepath.Join(e.dir, fx.name)); !os.IsNotExist(err) {
+		t.Fatalf("torrent dir exists before any write: %v", err)
+	}
+	if err := e.store.Delete(context.Background(), fx.infoHash); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM torrents`); n != 0 {
+		t.Fatalf("rows = %d", n)
+	}
+	if _, ok := e.store.Engine.Get(fx.infoHash); ok {
+		t.Fatal("still in engine")
+	}
+}
+
+func TestDeleteFailure(t *testing.T) {
+	e := newEnv(t)
+	// Unknown torrent: no files to delete.
+	err := e.store.Delete(context.Background(), "unknown")
+	var he *httpx.Error
+	if !errors.As(err, &he) || he.Status != 500 || he.Message != `Failed to delete torrent: "unknown"` {
+		t.Fatalf("err = %#v", err)
+	}
+}
+
+// captureLogs sends the default logger to a buffer for the test.
+func captureLogs(t *testing.T) *syncBuffer {
+	t.Helper()
+	buf := &syncBuffer{}
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	t.Cleanup(func() { slog.SetDefault(old) })
+	return buf
+}
+
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+func TestDeleteRemoveFailureIsReportedAndLogged(t *testing.T) {
+	e := newEnv(t)
+	logs := captureLogs(t)
+	fx := firstMovie(t)
+	e.insertRow(t, fx.infoHash, fx.name, fx.torrent, nil)
+	if err := e.store.LoadExisting(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(e.dir, fx.name), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	e.store.removeAll = func(string) error { return errors.New("disk on fire") }
+
 	err := e.store.Delete(context.Background(), fx.infoHash)
 	var he *httpx.Error
-	if !errors.As(err, &he) || he.Status != 500 || he.Message != `Failed to delete torrent: "`+fx.infoHash+`"` {
+	if !errors.As(err, &he) || he.Status != 500 || !strings.Contains(errors.Unwrap(err).Error(), "disk on fire") {
 		t.Fatalf("err = %#v", err)
 	}
 	if n := e.count(t, `SELECT count(*) FROM torrents`); n != 1 {
-		t.Fatalf("rows = %d", n)
+		t.Fatalf("rows = %d; the row must stay when the files could not be removed", n)
 	}
-	if _, ok := e.store.Engine.Get(fx.infoHash); !ok {
-		t.Fatal("dropped from engine on failure")
-	}
-
-	// Unknown torrent: no files to delete.
-	if err := e.store.Delete(context.Background(), "unknown"); err == nil {
-		t.Fatal("expected error for unknown torrent")
+	out := logs.String()
+	if !strings.Contains(out, "level=ERROR") || !strings.Contains(out, fx.infoHash) || !strings.Contains(out, "disk on fire") {
+		t.Fatalf("logs = %q", out)
 	}
 }
 
@@ -765,6 +827,10 @@ func TestDeleteUnnecessaryReportsFailures(t *testing.T) {
 	e.insertView(t, adminID, required.infoHash, old, old)
 	e.insertView(t, adminID, unnecessary.infoHash, old, old)
 	e.nc.seedReq = []string{required.infoHash}
+	if err := os.MkdirAll(filepath.Join(e.dir, unnecessary.name), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	e.store.removeAll = func(string) error { return errors.New("permission denied") }
 
 	res, err := e.store.DeleteUnnecessary(context.Background())
 	if err != nil {
@@ -783,6 +849,33 @@ func TestDeleteUnnecessaryReportsFailures(t *testing.T) {
 	}
 	if n := e.count(t, `SELECT count(*) FROM torrents WHERE info_hash = ?`, unnecessary.infoHash); n != 1 {
 		t.Fatal("row removed on failure")
+	}
+}
+
+// A torrent with nothing on disk (never downloaded) is deleted, not reported
+// as a failure on every run.
+func TestDeleteUnnecessaryNothingOnDisk(t *testing.T) {
+	e := newEnv(t)
+	fx := firstMovie(t)
+	old := time.Now().Add(-3 * time.Hour).UnixMilli()
+	e.insertRow(t, fx.infoHash, fx.name, fx.torrent, nil)
+	e.insertView(t, adminID, fx.infoHash, old, old)
+	if err := e.store.LoadExisting(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := e.store.DeleteUnnecessary(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(res.Deleted, []Unnecessary{{fx.infoHash, fx.name}}) || len(res.Failed) != 0 {
+		t.Fatalf("res = %+v", res)
+	}
+	if n := e.count(t, `SELECT count(*) FROM torrents`); n != 0 {
+		t.Fatalf("rows = %d", n)
+	}
+	if _, ok := e.store.Engine.Get(fx.infoHash); ok {
+		t.Fatal("still in engine")
 	}
 }
 
