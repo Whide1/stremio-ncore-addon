@@ -98,6 +98,34 @@ The steps are: stop the old stack with `docker compose down --remove-orphans`, b
 
 ## Development
 
+### Running it locally
+
+Both ways read your nCore login from `.env` in the repo root: copy `.env.example` to `.env` and set `NCORE_USERNAME` and `NCORE_PASSWORD`. `make help` lists every target.
+
+**Full stack in Docker** (the same containers a release runs):
+
+```sh
+make downloads-dir   # once: creates the downloads folder owned by uid 65532 (asks for sudo)
+make up              # builds and starts the server and client, at http://localhost:3000
+make logs            # follows the server log
+make down            # stops both containers; the data volume is kept
+```
+
+The downloads folder is `DOWNLOADS_HOST_DIR` from `.env`, or `./downloads`. The server runs as uid 65532 and exits if it can't write there, so `make up` checks the owner first. To try it next to an existing downloads folder, use another one: `make downloads-dir up DOWNLOADS_HOST_DIR=./downloads-go`.
+
+**Development with hot reload:**
+
+```sh
+make install   # once: client dependencies
+make dev       # Go server and Vite dev server together; Ctrl-C stops both
+```
+
+Open http://localhost:3000 (the Go server, forwarding pages to Vite) or http://localhost:5173 (Vite, forwarding the API to Go). Client changes reload instantly; restart `make dev` after server changes. The database and downloads go to `server/addon-dev` (`DEV_ADDON_DIR`), which git ignores. To run the two halves in separate terminals, use `make dev-server` and `make dev-client`.
+
+`make test` runs the Go and client tests, and `make check` runs the format, vet, lint and type checks.
+
+### Project layout
+
 - `server/` is the Go server (API, manifest, streams, playback). See [server/README.md](./server/README.md) for its layout, commands and Docker setup.
 - `client/` is the React web UI. From `client/`: `pnpm dev` (Vite dev server), `pnpm check`, `pnpm test`, `pnpm build`, and `pnpm api:types` to regenerate the API types from `server/openapi.yaml`.
 - `docker compose up -d --build` in the repo root builds and starts both containers.
