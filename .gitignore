@@ -1,21 +1,15 @@
 .DS_Store
 node_modules
-state.json
-test-downloads
-config.json
-.vscode/schemas/config.schema.json
-.eslintcache
+.pnpm-store
+.tanstack
 
-.turbo
 coverage
 dist
 .env
 .env.*
 !.env.example
 
-docker-compose.yaml
 downloads
-addon_dir.pnpm-store
 
 # The Go server's local ADDON_DIR suggested in server/README.md.
 server/addon-dev
