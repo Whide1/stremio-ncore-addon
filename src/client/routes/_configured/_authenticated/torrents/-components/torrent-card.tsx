@@ -1,9 +1,10 @@
 import { Text } from '@client/components/text';
 import { apiClient } from '@client/integrations/api';
 import { QueryKeys } from '@client/integrations/tanstack-query/keys';
+import { formatBytes } from '@client/shared/format-bytes';
 import { handleHttpError } from '@client/utils/http';
 import { Button, Card, Chip, Label, ProgressBar, toast } from '@heroui/react';
-import { formatBytes, type TorrentSummary } from '@server/exports';
+import { type TorrentSummary } from '@server/exports';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 

@@ -1,5 +1,5 @@
 import type { SelectOption } from '@client/components/form/fields/select';
-import { Resolution } from '@server/exports';
+import { Resolution } from '@client/shared/user';
 
 const resolutionLabelMap: Record<Resolution, string> = {
   [Resolution.R360P]: '360p',

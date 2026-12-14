@@ -1,6 +1,6 @@
 import { Link } from '@client/components/link';
 import { FileRouteTypes } from '@client/routeTree.gen';
-import { UserRole } from '@server/exports';
+import { UserRole } from '@client/shared/user';
 import { useLocation } from '@tanstack/react-router';
 import { Menu, X } from 'lucide-react';
 import { useState } from 'react';

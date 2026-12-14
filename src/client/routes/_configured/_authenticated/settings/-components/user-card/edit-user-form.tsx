@@ -2,9 +2,13 @@ import { useAppForm } from '@client/components/form';
 import { UpdateUserFields } from '@client/components/form/field-groups/update-user-fields';
 import { apiClient } from '@client/integrations/api';
 import { QueryKeys } from '@client/integrations/tanstack-query/keys';
+import { updateUserSchema, type UpdateUserRequest } from '@client/shared/schemas/user';
+import type { Resolution } from '@client/shared/user';
 import { handleHttpError } from '@client/utils/http';
 import { Button, toast } from '@heroui/react';
-import { updateUserSchema, type UpdateUserRequest, type User } from '@server/exports';
+// TODO(task 3): the casts to Server* types go away with the generated API types.
+import type { UpdateUserRequest as ServerUpdateUserRequest } from '@server/exports';
+import { type User } from '@server/exports';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 export function EditUserForm({
@@ -21,7 +25,7 @@ export function EditUserForm({
     mutationFn: async (data: UpdateUserRequest) => {
       const request = await apiClient.api.users[':userId'].$put({
         param: { userId: `${user.id}` },
-        json: data,
+        json: data as ServerUpdateUserRequest,
       });
       if (!request.ok) {
         await handleHttpError(request);
@@ -36,7 +40,7 @@ export function EditUserForm({
     defaultValues: {
       username: user.username,
       preferredLanguage: user.preferredLanguage,
-      preferredResolutions: user.preferredResolutions,
+      preferredResolutions: user.preferredResolutions as Resolution[],
     },
     onSubmit: async ({ value }) => {
       try {

@@ -2,13 +2,13 @@ import { useAppForm } from '@client/components/form';
 import { AddonSettingsFields } from '@client/components/form/field-groups/addon-settings-fields';
 import { apiClient } from '@client/integrations/api';
 import { configQueryOptions } from '@client/integrations/tanstack-query/queries/config';
-import { handleHttpError } from '@client/utils/http';
-import { toast } from '@heroui/react';
 import {
   updateConfigSchema,
-  type Configuration,
   type UpdateConfigRequest,
-} from '@server/exports';
+} from '@client/shared/schemas/config';
+import { handleHttpError } from '@client/utils/http';
+import { toast } from '@heroui/react';
+import { type Configuration } from '@server/exports';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 export function ConfigSettingsForm({ config }: { config: Configuration }) {

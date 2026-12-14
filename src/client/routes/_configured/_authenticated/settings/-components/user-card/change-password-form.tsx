@@ -1,12 +1,12 @@
 import { useAppForm } from '@client/components/form';
 import { apiClient } from '@client/integrations/api';
-import { handleHttpError } from '@client/utils/http';
-import { Button, toast } from '@heroui/react';
 import {
   updatePasswordSchema,
   type UpdatePasswordRequest,
-  type User,
-} from '@server/exports';
+} from '@client/shared/schemas/user';
+import { handleHttpError } from '@client/utils/http';
+import { Button, toast } from '@heroui/react';
+import { type User } from '@server/exports';
 import { useMutation } from '@tanstack/react-query';
 
 export function ChangePasswordForm({
