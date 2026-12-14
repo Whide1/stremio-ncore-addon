@@ -6,7 +6,8 @@ import (
 	"fmt"
 )
 
-// drizzleMigrations lists the TS server's Drizzle migration folders, in order.
+// drizzleMigrations lists the TS server's Drizzle migration folders (≤ 0.10), in order.
+// The list is frozen: the TypeScript server is gone.
 // The baseline goose migration corresponds to the end state of all of them.
 var drizzleMigrations = []string{
 	"20241215160334_setup-db",

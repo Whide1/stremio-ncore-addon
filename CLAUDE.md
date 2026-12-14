@@ -6,15 +6,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A self-hostable Stremio addon that streams torrents from nCore, the Hungarian private tracker. The addon logs in with the owner's nCore account, lists and ranks torrents for a title by each user's language and resolution preferences, and plays them in one of two ways. It either downloads the torrent locally and seeds it back to nCore, or it hands the torrent to TorBox and streams from TorBox's CDN. Several Stremio users share one nCore account through per-user API tokens. A React web UI handles setup, settings, users and torrent management.
 
-## Two servers, one client
+## Server and client
 
-The repo has two backends, both in transition:
-
-- `src/server`: the original TypeScript server (Hono, Drizzle/SQLite, WebTorrent). It is what the root `Dockerfile`, `compose.yaml` and `pnpm release` ship. On the `go-rewrite` branch it is the behavioural reference: **do not modify it.**
-- `server`: the Go port (chi, goose, anacrolix torrent client, modernc SQLite). It lives on the long-running `go-rewrite` branch, which is draft PR #6 into `main`. Its own Docker setup is `server/Dockerfile` and `compose.go.yaml`. `server/README.md` covers its layout, dev setup, the parity-check script and the **list of deliberate behavioural differences from the TS server**. Keep that list current when you add a difference.
-- `src/client`: the React SPA (TanStack Router/Query/Form, HeroUI, Tailwind). Both servers serve it:
-  - The TS server serves it through `@vite-fullstack`.
-  - The Go server embeds a client-only Vite build (`vite.client.config.ts` → `server/internal/web/dist`, `//go:embed all:dist`) and falls back to `index.html` for SPA routes.
+- `server`: the Go server (chi, goose, anacrolix torrent client, modernc SQLite). It replaced the original TypeScript server (v0.10 and earlier; see the git history and tags). Its Docker setup is `server/Dockerfile` and `compose.go.yaml`. `server/README.md` covers its layout, dev setup and the **list of deliberate behavioural differences from the TypeScript server**. Keep that list current when you add a difference.
+- `src/client`: the React SPA (TanStack Router/Query/Form, HeroUI, Tailwind). The Go server embeds a client-only Vite build (`vite.client.config.ts` → `server/internal/web/dist`, `//go:embed all:dist`) and falls back to `index.html` for SPA routes.
 
 ### API contract
 
@@ -23,7 +18,6 @@ The repo has two backends, both in transition:
 - The client's typed fetch layer is generated from it: `pnpm api:types` → `src/client/integrations/api/schema.gen.ts`. Never hand-edit the generated file.
 - The client calls the API through `openapi-fetch` (`src/client/integrations/api/index.ts`, `unwrap`).
 - Shared client types and schemas live in `src/client/shared/`.
-- An oxlint rule forbids `@server/*` imports from `src/client`.
 - `server/contract_test.go` validates every operation against the spec, and fails if a route is missing or unspecified.
 - CI fails if `schema.gen.ts` is stale.
 
@@ -43,14 +37,12 @@ From the repo root (pnpm 11; husky runs `pnpm check` on commit, and `check`, `te
 ```sh
 pnpm check                     # oxfmt --check, oxlint, tsc (app + test projects)
 pnpm fmt:fix && pnpm lint:fix
-pnpm test                      # vitest: server project (node) + client project (Playwright chromium)
+pnpm test                      # vitest: client project (Playwright chromium)
 pnpm vitest run path/to/file.test.ts           # single file
 pnpm vitest run -t "test name"                 # single test by name
-pnpm build                     # full TS server + client build
-pnpm dev                       # TS server in dev mode (reads .env)
+pnpm build                     # client-only build into server/internal/web/dist
+pnpm dev                       # Vite dev server proxying /api etc. to the Go server on :3000
 pnpm api:types                 # regenerate the client API types from openapi.yaml
-pnpm build:client              # client-only build into server/internal/web/dist
-pnpm dev:go                    # Vite dev server proxying /api etc. to the Go server on :3000
 ```
 
 Run these from `server`:

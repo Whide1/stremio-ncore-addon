@@ -55,22 +55,6 @@ func seedDrizzle(t *testing.T, d *sql.DB, names []string) {
 	}
 }
 
-func TestDrizzleMigrationListMatchesTSServer(t *testing.T) {
-	entries, err := os.ReadDir("../../../src/server/db/migrations")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var names []string
-	for _, e := range entries {
-		if e.IsDir() {
-			names = append(names, e.Name())
-		}
-	}
-	if strings.Join(names, ",") != strings.Join(drizzleMigrations, ",") {
-		t.Fatalf("TS migrations %v != drizzleMigrations %v", names, drizzleMigrations)
-	}
-}
-
 func TestMigrateFreshDB(t *testing.T) {
 	d, err := Open(context.Background(), ":memory:")
 	if err != nil {

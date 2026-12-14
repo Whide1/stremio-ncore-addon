@@ -1,10 +1,7 @@
-# server-go
+# server
 
-Work-in-progress Go port of the server in `../server`. It lives on the long-running
-`go-rewrite` branch next to the TypeScript server until it reaches feature parity.
-
-The TypeScript server stays the source of truth: when behaviour changes there, port
-the change here too.
+The Go server of stremio-ncore-addon. It replaced the TypeScript server (v0.10 and earlier,
+see the git history and tags).
 
 ## Layout
 
@@ -12,7 +9,7 @@ the change here too.
 main.go            entry point (HTTP and HTTPS servers)
 shutdown.go        graceful shutdown sequence
 router.go          chi router, CORS; module routes mount under /api
-internal/env/      environment config, mirrors ../server/env/env.ts
+internal/env/      environment config
 internal/logging/  slog setup
 internal/httpx/    error type, JSON/text writers, handler adapter
 internal/db/       SQLite open, goose migrations, Drizzle adoption
@@ -31,11 +28,9 @@ internal/manifest/ Stremio manifest routes
 internal/tlsserver/ HTTPS certificates from the local-ip keys endpoint
 internal/static/   the placeholder video and logo the server links to
 internal/web/      the embedded client build (dist/) with the SPA fallback
-scripts/           compare-streams.sh, the parity check below
 ```
 
-New packages go under `internal/`, one per module of the TS server
-(`auth`, `config`, `manifest`, `ncore`, `stream`, `torbox`, `torrent`, `user`, `db`).
+New packages go under `internal/`, one per module (`auth`, `config`, `manifest`, `ncore`, `stream`, `torbox`, `user`, `db`).
 
 ## Database
 
@@ -63,12 +58,12 @@ below assume it is set.
 
 The binary embeds the React client from `internal/web/dist`, which the client-only
 Vite build (`vite.client.config.ts`) writes. Only `dist/.gitkeep` is committed; without a
-build, the server still runs, but pages answer 503 `frontend not built: run pnpm build:client`.
+build, the server still runs, but pages answer 503 `frontend not built: run pnpm build`.
 
 Build and run the server with its frontend (the first command from the repo root):
 
 ```sh
-pnpm build:client
+pnpm build
 go run .              # in server; serves the client at http://localhost:3000
 ```
 
@@ -79,7 +74,7 @@ on port 3000:
 
 ```sh
 go run .              # in server
-pnpm dev:go           # in the repo root; open the URL Vite prints
+pnpm dev              # in the repo root; open the URL Vite prints
 ```
 
 Routing: the server's own routes win; any other path serves a file from `dist`, or
@@ -87,28 +82,7 @@ Routing: the server's own routes win; any other path serves a file from `dist`, 
 Files under `/assets/` are cached as immutable, and a missing `/assets/*` file is a 404,
 not `index.html`.
 
-## Parity check
-
-`scripts/compare-streams.sh` compares the stream lists of the TS and Go servers. It needs
-`curl` and `python3`. Stream URL hosts are replaced by a placeholder before diffing.
-
-1. Stop both servers, then copy the TS server's `sna.db` into two separate data folders so
-   neither server touches the original and the two cannot interfere with each other.
-2. Start the TS server on one copy (port 3000) and the Go server on the other (port 3001),
-   both with the same `NCORE_USERNAME` / `NCORE_PASSWORD`.
-3. Get a user's API token: it is the `token` column of the `users` table
-   (`sqlite3 sna.db "select username, token from users"`), and also the token in the
-   addon URL that the web UI shows.
-4. Run it with `type:id` arguments:
-
-```sh
-scripts/compare-streams.sh http://localhost:3000 http://localhost:3001 <token> \
-  movie:tt1375666 series:tt0903747:1:2
-```
-
-It prints `OK <id>` per match, or a unified diff, and exits 1 on any difference or HTTP error.
-
-### Known deliberate differences from the TS server
+### Differences from the TypeScript server (≤ 0.10)
 
 - nCore login, search and hit-and-run requests have a 10 s deadline and details requests a 5 s deadline. The TS server has none.
 - Search results use an in-memory cache with a 15-minute lifetime and a usability predicate (unusable results are not reused).
@@ -127,13 +101,13 @@ Phase 3 (playback, cleanup, HTTPS):
 - Local streaming reads in responsive mode, so the player may get bytes before their piece is verified. A piece that then fails its hash check is downloaded again. The TS server (WebTorrent) waits for verified pieces.
 - TorBox playback is unchanged: the placeholder video while TorBox downloads, then a 302 to the CDN link.
 - `Range` headers are parsed exactly like `range-parser` 2.0.0 (416 for unsatisfiable ranges, the first range of a multi-range header, huge values treated as range-parser treats them).
-- Shutdown handles SIGINT, SIGTERM, SIGHUP and SIGQUIT and also runs when a listener fails (for example a port already in use). It first ends in-flight streams and requests waiting for a torrent, so the servers drain at once. It is bounded by 8 s, not the 10 s of `shutdown.ts`, because `docker stop` sends SIGKILL 10 s after SIGTERM by default: the servers get up to 4 s before their connections are force-closed, and the torrent client and the database are still closed with the rest of the budget, so the bitfields are flushed. It exits 1 only when a step fails or a server had to be force-closed. With `docker stop -t` below 9 s the process may be killed before it finishes.
+- Shutdown handles SIGINT, SIGTERM, SIGHUP and SIGQUIT and also runs when a listener fails (for example a port already in use). It first ends in-flight streams and requests waiting for a torrent, so the servers drain at once. It is bounded by 8 s, not the 10 s of the TS server, because `docker stop` sends SIGKILL 10 s after SIGTERM by default: the servers get up to 4 s before their connections are force-closed, and the torrent client and the database are still closed with the rest of the budget, so the bitfields are flushed. It exits 1 only when a step fails or a server had to be force-closed. With `docker stop -t` below 9 s the process may be killed before it finishes.
 
 ## Docker
 
 The image is a static binary with the client embedded, on
 `gcr.io/distroless/static-debian13:nonroot` (about 45 MB). Its build context is the repo
-root, because a Node stage first builds the client (`pnpm build:client`); BuildKit filters
+root, because a Node stage first builds the client (`pnpm build`); BuildKit filters
 the context with `Dockerfile.dockerignore`. Build and run it from the repo root:
 
 ```sh
@@ -143,7 +117,7 @@ docker run -p 3000:3000 -p 3443:3443 -p 6881:6881/tcp -p 6881:6881/udp \
   -e NCORE_USERNAME=... -e NCORE_PASSWORD=... stremio-ncore-addon-go
 ```
 
-Or with Compose, which reads `.env` like `compose.yaml` does. Compose bind-mounts the
+Or with Compose, which reads `.env` like the TS compose file did. Compose bind-mounts the
 downloads directory from the host (`DOWNLOADS_HOST_DIR`, `./downloads` by default), and
 Docker creates a missing one as root, which uid 65532 cannot write to. On a new install,
 create it for uid 65532 first:
@@ -153,8 +127,8 @@ mkdir -p downloads && sudo chown 65532:65532 downloads   # or your DOWNLOADS_HOS
 docker compose -f compose.go.yaml up -d --build
 ```
 
-`compose.go.yaml` has the same service, ports and volume names as `compose.yaml` (the TS
-image), so the two share the `addon-data` volume and must not run at the same time.
+`compose.go.yaml` uses the same volume names as the TypeScript image's compose file, so
+the two share the `addon-data` volume and must not run at the same time.
 
 Ports (the TS image exposes the same numbers, with 6881 as TCP only):
 
@@ -205,13 +179,13 @@ project is the folder name, for example `stremio-ncore-addon_addon-data`).
    ```
 
 5. To roll back, stop the Go container, give the files back to root and start the TS
-   compose file again:
+   image (v0.10, see its compose file in the git history) again:
 
    ```sh
    docker compose -f compose.go.yaml down
    docker run --rm -v stremio-ncore-addon_addon-data:/addon busybox chown -R 0:0 /addon
    sudo chown -R 0:0 <DOWNLOADS_HOST_DIR>
-   docker compose up -d
+   docker compose up -d   # with the v0.10 compose.yaml
    ```
 
    The TS image reads the same database, because goose leaves Drizzle's migration table

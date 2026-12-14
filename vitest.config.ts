@@ -25,8 +25,6 @@ export default defineConfig({
         '**/*.test.tsx',
         'coverage/**',
         '**/src/test-utils/**',
-        'server/exports.ts',
-        'server/db/schema.ts',
         '**/*.constants.ts',
         '**/mocks/**',
         '**/*.gen.ts',
@@ -34,15 +32,6 @@ export default defineConfig({
       ],
     },
     projects: [
-      // server
-      {
-        extends: true,
-        test: {
-          include: ['src/server/**/*.test.ts'],
-          setupFiles: ['./src/server/test-utils/setup.ts'],
-          environment: 'node',
-        },
-      },
       // client
       {
         extends: true,

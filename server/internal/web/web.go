@@ -1,5 +1,5 @@
 // Package web serves the built React client: the files Vite writes to dist
-// (pnpm build:client), embedded in the binary, with an SPA fallback to
+// (pnpm build), embedded in the binary, with an SPA fallback to
 // index.html for client-side routes.
 package web
 
@@ -24,7 +24,7 @@ const (
 	// assetsDir holds Vite's content-hashed files.
 	assetsDir = "assets"
 	// notBuilt is sent when dist has no index.html.
-	notBuilt = "frontend not built: run pnpm build:client"
+	notBuilt = "frontend not built: run pnpm build"
 )
 
 // Files returns the embedded client build, rooted at dist.

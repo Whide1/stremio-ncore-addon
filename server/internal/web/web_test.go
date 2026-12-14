@@ -141,7 +141,7 @@ func TestNotBuiltIs503(t *testing.T) {
 	fsys := fstest.MapFS{".gitkeep": {Data: nil}}
 	for _, p := range []string{"/", "/settings"} {
 		rec := serve(t, fsys, http.MethodGet, p)
-		if rec.Code != http.StatusServiceUnavailable || rec.Body.String() != "frontend not built: run pnpm build:client" {
+		if rec.Code != http.StatusServiceUnavailable || rec.Body.String() != "frontend not built: run pnpm build" {
 			t.Errorf("%s = %d %q", p, rec.Code, rec.Body)
 		}
 	}

@@ -1,5 +1,5 @@
-// The server-go command is the Go port of the stremio-ncore-addon server.
-// It is a work in progress on the go-rewrite branch; see server/README.md.
+// The server command is the Go server of stremio-ncore-addon.
+// See server/README.md.
 package main
 
 import (

@@ -22,14 +22,3 @@ export const Resolution = {
   R360P: '360P',
 } as const;
 export type Resolution = (typeof Resolution)[keyof typeof Resolution];
-
-export const resolutionValues: Resolution[] = [
-  Resolution.R480P,
-  Resolution.R540P,
-  Resolution.R576P,
-  Resolution.R720P,
-  Resolution.R1080P,
-  Resolution.R2160P,
-] as const;
-
-export const languageValues = [Language.EN, Language.HU] as const;
