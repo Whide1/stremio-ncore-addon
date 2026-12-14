@@ -69,7 +69,7 @@ func Load(lookup func(string) (string, bool)) (*Env, error) {
 		return nil, errors.Join(p.errs...)
 	}
 	// Like the TS server, DOWNLOADS_DIR is always derived from ADDON_DIR.
-	e.DownloadsDir = filepath.Join(e.AddonDir, "downloads")
+	e.DownloadsDir = DownloadsDirFor(e.AddonDir)
 	e.HTTPCacheDir = filepath.Join(e.AddonDir, "cache", "http")
 	return e, nil
 }

@@ -44,6 +44,9 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("environment variables validation failed:\n%w", err)
 	}
+	if err := env.CheckWritable(cfg.AddonDir); err != nil {
+		return fmt.Errorf("addon directory check failed: %w", err)
+	}
 
 	slog.SetDefault(logging.New(cfg.LogLevel, os.Stderr))
 

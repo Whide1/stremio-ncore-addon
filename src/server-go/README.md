@@ -126,14 +126,26 @@ Phase 3 (playback, cleanup, HTTPS):
 
 ## Docker
 
-The image is a static binary on `gcr.io/distroless/static-debian13:nonroot` (about 25 MB). Build it from this folder:
+The image is a static binary with the client embedded, on
+`gcr.io/distroless/static-debian13:nonroot` (about 45 MB). Its build context is the repo
+root, because a Node stage first builds the client (`pnpm build:client`); BuildKit filters
+the context with `Dockerfile.dockerignore`. Build and run it from the repo root:
 
 ```sh
-docker build -t stremio-ncore-addon-go src/server-go          # from the repo root
+docker build -f src/server-go/Dockerfile -t stremio-ncore-addon-go .
 docker run -p 3000:3000 -p 3443:3443 -p 6881:6881/tcp -p 6881:6881/udp \
   -v sna-go-data:/addon \
   -e NCORE_USERNAME=... -e NCORE_PASSWORD=... stremio-ncore-addon-go
 ```
+
+Or with Compose, which reads `.env` like `compose.yaml` does:
+
+```sh
+docker compose -f compose.go.yaml up -d --build
+```
+
+`compose.go.yaml` has the same service, ports and volume names as `compose.yaml` (the TS
+image), so the two share the `addon-data` volume and must not run at the same time.
 
 Ports (the TS image exposes the same numbers, with 6881 as TCP only):
 
@@ -143,19 +155,56 @@ Ports (the TS image exposes the same numbers, with 6881 as TCP only):
 | 3443         | `HTTPS_PORT`   | HTTPS with the `local-ip` certificate             |
 | 6881 tcp/udp | `TORRENT_PORT` | BitTorrent peers and DHT (publish it for seeding) |
 
-It runs as the distroless `nonroot` user (uid 65532) and stores its data in `/addon` (`config/sna.db`, `downloads/`, `cache/`).
+It runs as the distroless `nonroot` user (uid 65532) and stores its data in `/addon`
+(`config/sna.db`, `downloads/`, `cache/`). At startup it checks that it can write to
+`/addon`, `/addon/config` and `/addon/downloads`; if not, it exits 1 with an error naming
+the directory, its uid and the `chown` command below.
 
-### Moving from the TS image
+### Switching from the TypeScript image
 
-The TS image runs as root and uses the same `/addon` layout, so the Go image can take over its volume:
+The TS image runs as root and uses the same `/addon` layout, so the Go image can take over
+its volume and downloads directory once they belong to uid 65532. The commands use the
+Compose volume name; `docker volume ls` shows yours (`<project>_addon-data`, where the
+project is the folder name, for example `stremio-ncore-addon_addon-data`).
 
-1. Stop the TS container (it flushes the torrent bitfields to the database on shutdown).
-2. Give the volume to uid 65532 once:
+1. Stop the TS container (it flushes the torrent bitfields to the database on shutdown):
 
    ```sh
-   docker run --rm -v <volume>:/addon busybox chown -R 65532:65532 /addon
+   docker compose down
    ```
 
-3. Start the Go image with the same volume and ports. Existing torrents resume from their stored bitfields without re-verification.
+2. Back up the volume:
 
-To go back to the TS image before the Go server has applied its first new migration (see Database), stop the Go container and start the TS one on the same volume; it runs as root, so the ownership change does not matter.
+   ```sh
+   docker run --rm -v stremio-ncore-addon_addon-data:/addon -v "$PWD":/backup busybox \
+     tar czf /backup/addon-data-backup.tar.gz -C /addon .
+   ```
+
+3. Give the volume and the host downloads directory (`DOWNLOADS_HOST_DIR`, `./downloads`
+   by default) to uid 65532:
+
+   ```sh
+   docker run --rm -v stremio-ncore-addon_addon-data:/addon busybox chown -R 65532:65532 /addon
+   sudo chown -R 65532:65532 <DOWNLOADS_HOST_DIR>
+   ```
+
+4. Start the Go image. Existing torrents resume from their stored bitfields without
+   re-verification.
+
+   ```sh
+   docker compose -f compose.go.yaml up -d
+   ```
+
+5. To roll back, stop the Go container, give the files back to root and start the TS
+   compose file again:
+
+   ```sh
+   docker compose -f compose.go.yaml down
+   docker run --rm -v stremio-ncore-addon_addon-data:/addon busybox chown -R 0:0 /addon
+   sudo chown -R 0:0 <DOWNLOADS_HOST_DIR>
+   docker compose up -d
+   ```
+
+   The TS image reads the same database, because goose leaves Drizzle's migration table
+   alone. This holds until the Go server applies its first new goose migration (see
+   Database).
