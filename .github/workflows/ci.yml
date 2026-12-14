@@ -30,6 +30,8 @@ jobs:
         run: pnpm run fmt:check
       - name: Lint with ESLint
         run: pnpm run lint:check
+      - name: Type-check
+        run: pnpm run typecheck
       - name: Run build
         run: pnpm run build
       - name: Run unit tests
