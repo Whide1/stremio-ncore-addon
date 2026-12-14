@@ -4,7 +4,7 @@
 
 **Goal:** Make the Go server ready to replace the TypeScript server: the React client types its API calls from an OpenAPI contract instead of `@server/exports`, the Go binary serves the built frontend itself, and one Go-only Docker image runs the whole addon.
 
-**Architecture:** A hand-written OpenAPI 3.1 file (`src/server-go/openapi.yaml`) is the contract. Go contract tests drive the real router through a validator, so the Go server cannot drift from it. `openapi-typescript` generates the client's types from the same file, and `openapi-fetch` replaces the Hono RPC client. Vite builds the client into `src/server-go/internal/web/dist`, which the binary embeds with `embed.FS` and serves with an SPA fallback. A three-stage Dockerfile (Node builds the client, Go builds the binary, distroless runs it) replaces the Node image for the Go server.
+**Architecture:** A hand-written OpenAPI 3.1.1 file (`src/server-go/openapi.yaml`) is the contract. Go contract tests drive the real router through a validator, so the Go server cannot drift from it. `openapi-typescript` generates the client's types from the same file, and `openapi-fetch` replaces the Hono RPC client. Vite builds the client into `src/server-go/internal/web/dist`, which the binary embeds with `embed.FS` and serves with an SPA fallback. A three-stage Dockerfile (Node builds the client, Go builds the binary, distroless runs it) replaces the Node image for the Go server.
 
 **Tech Stack:** Go 1.27.5, chi v5, `github.com/getkin/kin-openapi` (tests only), `openapi-typescript`, `openapi-fetch`, Vite 8, distroless `static-debian13:nonroot`.
 
@@ -49,7 +49,7 @@ GitHub stacked PRs on `go-rewrite` via gh-stack: `phase4/1-openapi` (Task 1), `p
 
 **Interfaces:**
 
-- Produces: `openapi.yaml`, OpenAPI 3.1, with these 17 operations and `operationId`s, which later tasks generate types from:
+- Produces: `openapi.yaml`, declaring `openapi: 3.1.1`, with these 17 operations and `operationId`s, which later tasks generate types from:
 
 | Method | Path                           | operationId                 |
 | ------ | ------------------------------ | --------------------------- |
