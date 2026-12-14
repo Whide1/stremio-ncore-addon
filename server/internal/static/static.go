@@ -1,6 +1,6 @@
 // Package static serves the public client files the server itself links to:
 // the TorBox placeholder video and the addon logo. They are byte copies of
-// src/client/public, embedded in the binary.
+// client/public, embedded in the binary.
 package static
 
 import (

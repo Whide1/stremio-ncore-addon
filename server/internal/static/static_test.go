@@ -13,7 +13,7 @@ import (
 
 func TestStaticFilesMatchClient(t *testing.T) {
 	for _, name := range []string{PlaceholderFile, LogoFile} {
-		want, err := os.ReadFile(filepath.Join("..", "..", "..", "src", "client", "public", name))
+		want, err := os.ReadFile(filepath.Join("..", "..", "..", "client", "public", name))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -22,7 +22,7 @@ func TestStaticFilesMatchClient(t *testing.T) {
 			t.Fatal(err)
 		}
 		if !bytes.Equal(got, want) {
-			t.Errorf("%s: embedded copy differs from src/client/public", name)
+			t.Errorf("%s: embedded copy differs from client/public", name)
 		}
 	}
 }

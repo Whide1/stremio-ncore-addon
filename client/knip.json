@@ -1,22 +1,22 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "tags": ["-lintignore"],
-  "entry": ["src/client/index.html"],
+  "entry": ["src/index.html"],
   "ignoreDependencies": [
     "scss",
     "bitfield",
     "@types/bittorrent-protocol",
     "@types/simple-peer"
   ],
-  "ignore": ["src/client/integrations/api/schema.gen.ts"],
+  "ignore": ["src/integrations/api/schema.gen.ts"],
   "vite": {
-    "config": "vite.client.config.ts"
+    "config": "vite.config.ts"
   },
   "vitest": {
     "config": "vitest.config.ts",
     "entry": ["**/*.test.ts", "**/test-utils/**/*.ts"]
   },
   "tanstack-router": {
-    "entry": ["src/client/routeTree.gen.ts"]
+    "entry": ["src/routeTree.gen.ts"]
   }
 }

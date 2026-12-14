@@ -57,7 +57,7 @@ below assume it is set.
 ## Frontend
 
 The binary embeds the React client from `internal/web/dist`, which the client-only
-Vite build (`vite.client.config.ts`) writes. Only `dist/.gitkeep` is committed; without a
+Vite build (`client/vite.config.ts`) writes. Only `dist/.gitkeep` is committed; without a
 build, the server still runs, but pages answer 503 `frontend not built: run pnpm build`.
 
 Build and run the server with its frontend (the first command from the repo root):

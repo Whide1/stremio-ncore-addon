@@ -10,20 +10,26 @@ jobs:
     permissions:
       pull-requests: write
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: client
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
       - name: Install pnpm
         uses: pnpm/action-setup@v4
+        with:
+          package_json_file: client/package.json
       - name: Use Node.js 24
         uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: 'pnpm'
+          cache-dependency-path: client/pnpm-lock.yaml
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Check generated API types are up to date
-        run: pnpm api:types && git diff --exit-code src/client/integrations/api/schema.gen.ts
+        run: pnpm api:types && git diff --exit-code src/integrations/api/schema.gen.ts
       - name: Install playwright browsers
         run: pnpm exec playwright install
       - name: Check formatting with Prettier
@@ -39,6 +45,8 @@ jobs:
       - name: 'Report coverage summary as comment'
         if: success()
         uses: davelosert/vitest-coverage-report-action@v2
+        with:
+          working-directory: client
   server:
     name: Go server
     runs-on: ubuntu-latest
