@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -60,8 +61,10 @@ type Store struct {
 	pending map[string]*addCall
 
 	// Test seams, nil in production.
-	afterDrop        func() // Delete, between Engine.Drop and removing the files
-	waitingForDelete func() // GetOrAdd, before it waits for a Delete
+	afterDrop        func()             // Delete, between Engine.Drop and removing the files
+	removeAll        func(string) error // Delete; os.RemoveAll when nil
+	afterList        func()             // DeleteUnnecessary, after listing
+	waitingForDelete func()             // GetOrAdd, before it waits for a Delete
 }
 
 type addCall struct {
@@ -126,13 +129,21 @@ func (s *Store) GetOrAdd(ctx context.Context, userID int64, imdbID string, t med
 			c = &addCall{done: make(chan struct{})}
 			s.pending[infoHash] = c
 			go func() {
+				// Runs last: whatever happens, the callers get a result
+				// and later calls start afresh.
+				defer func() {
+					if r := recover(); r != nil {
+						c.t, c.err = nil, fmt.Errorf("internal error: %v", r)
+						slog.Error("Adding torrent panicked", "info_hash", infoHash, "error", c.err)
+					}
+					s.mu.Lock()
+					delete(s.pending, infoHash)
+					s.mu.Unlock()
+					close(c.done)
+				}()
 				actx, cancel := context.WithTimeout(context.WithoutCancel(ctx), addTimeout)
 				defer cancel()
 				c.t, c.err = s.add(actx, userID, imdbID, t, sourceID, infoHash)
-				s.mu.Lock()
-				delete(s.pending, infoHash)
-				s.mu.Unlock()
-				close(c.done)
 			}()
 		}
 		s.mu.Unlock()
@@ -308,8 +319,8 @@ func (s *Store) SaveBitfield(infoHash string, bf torrentengine.Bitfield) {
 }
 
 // Delete removes the torrent's files (the highest common directory of its
-// file paths under DownloadsDir), drops it from the engine and deletes its
-// row. Views are kept, like TS.
+// file paths under DownloadsDir; nothing when that path does not exist),
+// drops it from the engine and deletes its row. Views are kept, like TS.
 func (s *Store) Delete(ctx context.Context, infoHash string) error {
 	infoHash = strings.ToLower(infoHash)
 	if err := s.delete(ctx, infoHash); err != nil {
@@ -373,17 +384,32 @@ func (s *Store) delete(ctx context.Context, infoHash string) error {
 		return err
 	}
 	full := filepath.Join(s.DownloadsDir, filepath.FromSlash(dir))
-	// Like rmSync without force, a missing path is an error; check before
-	// touching the engine so a failure leaves everything in place.
+	// anacrolix creates files on first write only, so a torrent that never
+	// got data has nothing on disk: drop it and delete its row anyway. Other
+	// errors are checked before touching the engine so they leave
+	// everything in place.
+	onDisk := true
 	if _, err := os.Lstat(full); err != nil {
-		return err
+		if !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		onDisk = false
 	}
 	s.Engine.Drop(infoHash)
 	if s.afterDrop != nil {
 		s.afterDrop()
 	}
-	if err := os.RemoveAll(full); err != nil {
-		return err
+	if onDisk {
+		removeAll := s.removeAll
+		if removeAll == nil {
+			removeAll = os.RemoveAll
+		}
+		if err := removeAll(full); err != nil {
+			// The torrent is out of the engine but its row stays: the next
+			// boot re-adds it, and a later Delete retries.
+			slog.Error("Failed to remove torrent files after dropping it", "info_hash", infoHash, "error", err)
+			return err
+		}
 	}
 	// The files are gone: remove the row even if the caller gave up.
 	_, err = s.DB.ExecContext(context.WithoutCancel(ctx), `DELETE FROM torrents WHERE info_hash = ?`, infoHash)

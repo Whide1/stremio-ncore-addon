@@ -86,8 +86,8 @@ func redirect(w http.ResponseWriter, location string) {
 
 // getTorbox plays q through TorBox: the placeholder video while TorBox
 // downloads, then a redirect to the file's CDN link.
-func (p *player) getTorbox(w http.ResponseWriter, r *http.Request, q playQuery) error {
-	ctx := r.Context()
+// ctx is the request's work context (see workContext).
+func (p *player) getTorbox(ctx context.Context, w http.ResponseWriter, r *http.Request, q playQuery) error {
 	infoHash := strings.ToLower(q.infoHash)
 	// TS order: the view is recorded before TorBox is asked.
 	if err := p.deps.Torrents.RecordView(ctx, auth.UserFrom(ctx).ID, infoHash); err != nil {

@@ -167,6 +167,12 @@ func TestSetupValidation(t *testing.T) {
 		{"bad cron", func(m map[string]any) {
 			m["deleteAfterHitnrun"] = map[string]any{"enabled": true, "cron": "not a cron"}
 		}, 400, "Invalid cron expression"},
+		{"descriptor cron", func(m map[string]any) {
+			m["deleteAfterHitnrun"] = map[string]any{"enabled": true, "cron": "@daily"}
+		}, 400, "Invalid cron expression"},
+		{"six field cron", func(m map[string]any) {
+			m["deleteAfterHitnrun"] = map[string]any{"enabled": true, "cron": "0 0 3 * * *"}
+		}, 400, "Invalid cron expression"},
 		{"torbox no key", func(m map[string]any) { m["downloadTarget"] = "torbox" }, 400, "TorBox API key is required."},
 		{"disabled bad cron", func(m map[string]any) {
 			m["deleteAfterHitnrun"] = map[string]any{"enabled": false, "cron": "not a cron"}
@@ -294,6 +300,27 @@ func TestOnChangeCalled(t *testing.T) {
 	expect(t, e.do("PUT", "/api/config", putBody("local", ""), e.adminCookie(t, "root", "root-pass")), 200, "")
 	if len(e.changes) != 2 || e.changes[1].LocalIP != "10.0.0.9" {
 		t.Fatalf("changes = %v", e.changes)
+	}
+}
+
+// PUT /api/config hands the saved configuration to onChange (the scheduler
+// reschedules from it); a rejected PUT does not call it.
+func TestUpdateCallsOnChangeWithUpdatedConfig(t *testing.T) {
+	e := setup(t, dbtest.Fixture(t))
+	admin := e.adminCookie(t, "admin", "admin-pass")
+	body := `{"localIp":"10.0.0.7","remoteUrl":null,"deleteAfterHitnrun":{"enabled":true,"cron":"30 4 * * *"},"downloadTarget":"local","torboxApiKey":""}`
+	expect(t, e.do("PUT", "/api/config", body, admin), 200, "")
+	if len(e.changes) != 1 {
+		t.Fatalf("onChange called %d times, want 1", len(e.changes))
+	}
+	c := e.changes[0]
+	if c == nil || c.LocalIP != "10.0.0.7" || !c.DeleteAfterHitnrun || c.DeleteAfterHitnrunCron != "30 4 * * *" || c.DownloadTarget != TargetLocal {
+		t.Fatalf("onChange got %+v", c)
+	}
+
+	expect(t, e.do("PUT", "/api/config", putBody("torbox", ""), admin), 400, "TorBox API key is required.")
+	if len(e.changes) != 1 {
+		t.Fatalf("rejected PUT called onChange: %d calls", len(e.changes))
 	}
 }
 

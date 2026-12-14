@@ -99,6 +99,7 @@ type fakeNcore struct {
 	urls      atomic.Int32
 	downloads atomic.Int32
 	gate      chan struct{} // when set, Download waits for it to close
+	panics    atomic.Bool   // Download panics while set
 }
 
 func newFakeNcore() *fakeNcore { return &fakeNcore{torrents: map[string][]byte{}} }
@@ -120,6 +121,9 @@ func (f *fakeNcore) SeedRequiredInfoHashes(context.Context) ([]string, error) {
 
 func (f *fakeNcore) Download(ctx context.Context, url string) ([]byte, *torrentfile.Details, error) {
 	f.downloads.Add(1)
+	if f.panics.Load() {
+		panic("nCore parser exploded")
+	}
 	if f.gate != nil {
 		select {
 		case <-f.gate:
@@ -365,6 +369,29 @@ func TestGetOrAddFailureIsNotCached(t *testing.T) {
 	e.nc.add("123", fx.torrent)
 	if _, err := e.store.GetOrAdd(ctx, adminID, "tt1", media.Movie, "123", fx.infoHash); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A panic in the detached add must reach the callers as an error, not crash
+// the process or leave them waiting, and must not be cached.
+func TestGetOrAddPanicBecomesError(t *testing.T) {
+	e := newEnv(t)
+	logs := captureLogs(t)
+	fx := firstMovie(t)
+	e.nc.add("1", fx.torrent)
+	e.nc.panics.Store(true)
+
+	_, err := e.store.GetOrAdd(context.Background(), adminID, "tt1", media.Movie, "1", fx.infoHash)
+	if err == nil || !strings.Contains(err.Error(), "internal error: nCore parser exploded") {
+		t.Fatalf("err = %v", err)
+	}
+	if out := logs.String(); !strings.Contains(out, "level=ERROR") || !strings.Contains(out, "nCore parser exploded") {
+		t.Fatalf("logs = %q", out)
+	}
+
+	e.nc.panics.Store(false)
+	if _, err := e.store.GetOrAdd(context.Background(), adminID, "tt1", media.Movie, "1", fx.infoHash); err != nil {
+		t.Fatalf("later GetOrAdd: %v", err)
 	}
 }
 
@@ -650,29 +677,91 @@ func TestDeleteSingleFileTorrent(t *testing.T) {
 	}
 }
 
-func TestDeleteFailure(t *testing.T) {
+// anacrolix creates files on first write only: a torrent that never got data
+// has a row and an engine entry but nothing on disk. Delete must still drop it
+// and remove the row, or it can never be deleted.
+func TestDeleteNothingOnDisk(t *testing.T) {
 	e := newEnv(t)
 	fx := firstMovie(t)
 	e.insertRow(t, fx.infoHash, fx.name, fx.torrent, nil)
 	if err := e.store.LoadExisting(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	// Nothing on disk: like rmSync without force, deletion fails.
+	if _, err := os.Lstat(filepath.Join(e.dir, fx.name)); !os.IsNotExist(err) {
+		t.Fatalf("torrent dir exists before any write: %v", err)
+	}
+	if err := e.store.Delete(context.Background(), fx.infoHash); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM torrents`); n != 0 {
+		t.Fatalf("rows = %d", n)
+	}
+	if _, ok := e.store.Engine.Get(fx.infoHash); ok {
+		t.Fatal("still in engine")
+	}
+}
+
+func TestDeleteFailure(t *testing.T) {
+	e := newEnv(t)
+	// Unknown torrent: no files to delete.
+	err := e.store.Delete(context.Background(), "unknown")
+	var he *httpx.Error
+	if !errors.As(err, &he) || he.Status != 500 || he.Message != `Failed to delete torrent: "unknown"` {
+		t.Fatalf("err = %#v", err)
+	}
+}
+
+// captureLogs sends the default logger to a buffer for the test.
+func captureLogs(t *testing.T) *syncBuffer {
+	t.Helper()
+	buf := &syncBuffer{}
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	t.Cleanup(func() { slog.SetDefault(old) })
+	return buf
+}
+
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+func TestDeleteRemoveFailureIsReportedAndLogged(t *testing.T) {
+	e := newEnv(t)
+	logs := captureLogs(t)
+	fx := firstMovie(t)
+	e.insertRow(t, fx.infoHash, fx.name, fx.torrent, nil)
+	if err := e.store.LoadExisting(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(e.dir, fx.name), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	e.store.removeAll = func(string) error { return errors.New("disk on fire") }
+
 	err := e.store.Delete(context.Background(), fx.infoHash)
 	var he *httpx.Error
-	if !errors.As(err, &he) || he.Status != 500 || he.Message != `Failed to delete torrent: "`+fx.infoHash+`"` {
+	if !errors.As(err, &he) || he.Status != 500 || !strings.Contains(errors.Unwrap(err).Error(), "disk on fire") {
 		t.Fatalf("err = %#v", err)
 	}
 	if n := e.count(t, `SELECT count(*) FROM torrents`); n != 1 {
-		t.Fatalf("rows = %d", n)
+		t.Fatalf("rows = %d; the row must stay when the files could not be removed", n)
 	}
-	if _, ok := e.store.Engine.Get(fx.infoHash); !ok {
-		t.Fatal("dropped from engine on failure")
-	}
-
-	// Unknown torrent: no files to delete.
-	if err := e.store.Delete(context.Background(), "unknown"); err == nil {
-		t.Fatal("expected error for unknown torrent")
+	out := logs.String()
+	if !strings.Contains(out, "level=ERROR") || !strings.Contains(out, fx.infoHash) || !strings.Contains(out, "disk on fire") {
+		t.Fatalf("logs = %q", out)
 	}
 }
 
@@ -765,6 +854,10 @@ func TestDeleteUnnecessaryReportsFailures(t *testing.T) {
 	e.insertView(t, adminID, required.infoHash, old, old)
 	e.insertView(t, adminID, unnecessary.infoHash, old, old)
 	e.nc.seedReq = []string{required.infoHash}
+	if err := os.MkdirAll(filepath.Join(e.dir, unnecessary.name), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	e.store.removeAll = func(string) error { return errors.New("permission denied") }
 
 	res, err := e.store.DeleteUnnecessary(context.Background())
 	if err != nil {
@@ -784,6 +877,128 @@ func TestDeleteUnnecessaryReportsFailures(t *testing.T) {
 	if n := e.count(t, `SELECT count(*) FROM torrents WHERE info_hash = ?`, unnecessary.infoHash); n != 1 {
 		t.Fatal("row removed on failure")
 	}
+}
+
+// A torrent with nothing on disk (never downloaded) is deleted, not reported
+// as a failure on every run.
+func TestDeleteUnnecessaryNothingOnDisk(t *testing.T) {
+	e := newEnv(t)
+	fx := firstMovie(t)
+	old := time.Now().Add(-3 * time.Hour).UnixMilli()
+	e.insertRow(t, fx.infoHash, fx.name, fx.torrent, nil)
+	e.insertView(t, adminID, fx.infoHash, old, old)
+	if err := e.store.LoadExisting(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := e.store.DeleteUnnecessary(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(res.Deleted, []Unnecessary{{fx.infoHash, fx.name}}) || len(res.Failed) != 0 {
+		t.Fatalf("res = %+v", res)
+	}
+	if n := e.count(t, `SELECT count(*) FROM torrents`); n != 0 {
+		t.Fatalf("rows = %d", n)
+	}
+	if _, ok := e.store.Engine.Get(fx.infoHash); ok {
+		t.Fatal("still in engine")
+	}
+}
+
+// oldTorrentInEngine stores fx with a view three hours old and loads it into
+// the engine.
+func oldTorrentInEngine(t *testing.T, e env, fx fixture) *torrentengine.Torrent {
+	t.Helper()
+	old := time.Now().Add(-3 * time.Hour).UnixMilli()
+	e.insertRow(t, fx.infoHash, fx.name, fx.torrent, nil)
+	e.insertView(t, adminID, fx.infoHash, old, old)
+	if err := e.store.LoadExisting(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	tor, ok := e.store.Engine.Get(fx.infoHash)
+	if !ok {
+		t.Fatal("not loaded")
+	}
+	return tor
+}
+
+// A player keeps one open-ended range request for a whole film, so the view
+// recorded at its start can be older than two hours while it streams. A
+// torrent with an open reader is neither listed nor deleted.
+func TestUnnecessarySkipsTorrentsBeingStreamed(t *testing.T) {
+	e := newEnv(t)
+	fx := firstMovie(t)
+	tor := oldTorrentInEngine(t, e, fx)
+	r := tor.Files()[0].NewReader(context.Background())
+
+	got, err := e.store.Unnecessary(context.Background())
+	if err != nil || len(got) != 0 {
+		t.Fatalf("listed while streaming: %+v %v", got, err)
+	}
+	res, err := e.store.DeleteUnnecessary(context.Background())
+	if err != nil || len(res.Deleted) != 0 || len(res.Failed) != 0 {
+		t.Fatalf("res = %+v %v", res, err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM torrents`); n != 1 {
+		t.Fatalf("rows = %d", n)
+	}
+	if _, ok := e.store.Engine.Get(fx.infoHash); !ok {
+		t.Fatal("dropped while streaming")
+	}
+
+	_ = r.Close()
+	res, err = e.store.DeleteUnnecessary(context.Background())
+	if err != nil || !reflect.DeepEqual(res.Deleted, []Unnecessary{{fx.infoHash, fx.name}}) {
+		t.Fatalf("after the reader closed: res = %+v %v", res, err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM torrents`); n != 0 {
+		t.Fatalf("rows = %d", n)
+	}
+}
+
+// A torrent viewed, or opened for streaming, between the listing and its
+// deletion is skipped: neither deleted nor reported as a failure.
+func TestDeleteUnnecessaryRechecksBeforeDeleting(t *testing.T) {
+	t.Run("viewed", func(t *testing.T) {
+		e := newEnv(t)
+		fx := firstMovie(t)
+		oldTorrentInEngine(t, e, fx)
+		e.store.afterList = func() {
+			if err := e.store.RecordView(context.Background(), aliceID, fx.infoHash); err != nil {
+				t.Error(err)
+			}
+		}
+		res, err := e.store.DeleteUnnecessary(context.Background())
+		if err != nil || len(res.Deleted) != 0 || len(res.Failed) != 0 {
+			t.Fatalf("res = %+v %v", res, err)
+		}
+		if n := e.count(t, `SELECT count(*) FROM torrents`); n != 1 {
+			t.Fatalf("rows = %d", n)
+		}
+		if _, ok := e.store.Engine.Get(fx.infoHash); !ok {
+			t.Fatal("dropped after a fresh view")
+		}
+	})
+	t.Run("streaming", func(t *testing.T) {
+		e := newEnv(t)
+		fx := firstMovie(t)
+		tor := oldTorrentInEngine(t, e, fx)
+		var r io.Closer
+		e.store.afterList = func() { r = tor.Files()[0].NewReader(context.Background()) }
+		t.Cleanup(func() {
+			if r != nil {
+				_ = r.Close()
+			}
+		})
+		res, err := e.store.DeleteUnnecessary(context.Background())
+		if err != nil || len(res.Deleted) != 0 || len(res.Failed) != 0 {
+			t.Fatalf("res = %+v %v", res, err)
+		}
+		if n := e.count(t, `SELECT count(*) FROM torrents`); n != 1 {
+			t.Fatalf("rows = %d", n)
+		}
+	})
 }
 
 func TestLoadExistingUsesBitfield(t *testing.T) {
