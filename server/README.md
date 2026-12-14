@@ -41,7 +41,7 @@ cannot be opened by the TS server.
 
 ## Commands
 
-Run these from `server`:
+Run these from `server/`:
 
 ```sh
 ADDON_DIR=./addon-dev go run .   # also needs NCORE_USERNAME and NCORE_PASSWORD
@@ -60,8 +60,17 @@ The server does not embed the client. Every GET or HEAD path no route answers is
 client container at `CLIENT_URL` (an http or https URL; compose sets `http://client:8080`), without
 the `Cookie` and `Authorization` headers. Unknown `/api/*` paths stay a plain 404, other methods get
 405, an unreachable client gets 502 `web UI unavailable`, and with `CLIENT_URL` unset pages answer
-503 `web UI not configured: set CLIENT_URL`. To use the Vite dev server (`pnpm dev` in `client`),
-set `CLIENT_URL=http://localhost:5173`.
+503 `web UI not configured: set CLIENT_URL`.
+
+Dev flow, in two terminals:
+
+```sh
+cd server && ADDON_DIR=./addon-dev CLIENT_URL=http://localhost:5173 go run .
+cd client && pnpm dev
+```
+
+Open either `http://localhost:3000` (the Go server, proxying to Vite) or `http://localhost:5173`
+(Vite, which proxies `/api` and the other server routes to Go on :3000).
 
 ### Differences from the TypeScript server (≤ 0.10)
 
@@ -88,16 +97,13 @@ Phase 3 (playback, cleanup, HTTPS):
 
 The image is a static binary on `gcr.io/distroless/static-debian13:nonroot`. Its build
 context is `server/`, filtered by `server/.dockerignore`; the web UI is a separate image
-(`client/Dockerfile`). Build and run the server alone from the repo root:
+(`client/Dockerfile`). Build the server image alone from the repo root:
 
 ```sh
-docker build -t stremio-ncore-addon-go server
-docker run -p 3000:3000 -p 3443:3443 -p 6881:6881/tcp -p 6881:6881/udp \
-  -v sna-go-data:/addon \
-  -e NCORE_USERNAME=... -e NCORE_PASSWORD=... stremio-ncore-addon-go
+docker build -t stremio-ncore-addon:local server
 ```
 
-Or with Compose, which reads `.env` like the TS compose file did. Compose bind-mounts the
+To run the whole addon, use Compose, which reads `.env`. Compose bind-mounts the
 downloads directory from the host (`DOWNLOADS_HOST_DIR`, `./downloads` by default), and
 Docker creates a missing one as root, which uid 65532 cannot write to. On a new install,
 create it for uid 65532 first:
@@ -107,10 +113,10 @@ mkdir -p downloads && sudo chown 65532:65532 downloads   # or your DOWNLOADS_HOS
 docker compose up -d --build
 ```
 
-`compose.yaml` starts both images and uses the `addon-data` volume of the old TypeScript
-compose file.
+`compose.yaml` has two services, `server` (published ports 3000, 3443 and 42069→6881 tcp/udp, `CLIENT_URL=http://client:8080`) and `client` (the web UI, no published port). It uses the `addon-data` volume of the old TypeScript
+compose file. `docker buildx bake --file docker-bake.hcl` in the repo root builds both release images (add `--set '*.platform=linux/amd64' --load` for a local single-platform build).
 
-Ports (the TS image exposes the same numbers, with 6881 as TCP only):
+Ports:
 
 | Port         | Env var        | Use                                               |
 | ------------ | -------------- | ------------------------------------------------- |
@@ -123,18 +129,32 @@ It runs as the distroless `nonroot` user (uid 65532) and stores its data in `/ad
 `/addon`, `/addon/config` and `/addon/downloads`; if not, it exits 1 with an error naming
 the directory, its uid and the `chown` command below.
 
-### Switching from the TypeScript image
+### Upgrading from 0.10
 
-The TS image runs as root and uses the same `/addon` layout, so the Go image can take over
-its volume and downloads directory once they belong to uid 65532. The commands use the
-Compose volume name; `docker volume ls` shows yours (`<project>_addon-data`, where the
-project is the folder name, for example `stremio-ncore-addon_addon-data`).
+0.10 was the last TypeScript release: one container run as root. Its compose service was named
+`stremio-ncore-addon`; it is now `server`, so a plain `docker compose up` would leave the old
+container running as an orphan that holds ports 3000 and 3443. Stop the old stack first. The new
+stack takes over the same `addon-data` volume and downloads directory once they belong to uid
+65532. The commands use the Compose volume name; `docker volume ls` shows yours
+(`<project>_addon-data`, where the project is the folder name, for example
+`stremio-ncore-addon_addon-data`).
 
-1. Stop the TS container (it flushes the torrent bitfields to the database on shutdown):
+If you installed from an install guide instead of a git clone (Docker Hub image or CasaOS), the
+steps are the same except for the code: replace your single-service compose file or app with the
+two-service sample from [the advanced guide](../docs/installation-guides/advanced/advanced.md)
+(or the [beginners guides](../docs/installation-guides/beginners/local-only.md)), chown your data
+and downloads directories to 65532, and expect the service to be renamed to `server`.
+
+1. Stop the old stack, before pulling the new code (it flushes the torrent bitfields to the
+   database on shutdown):
 
    ```sh
-   docker compose down
+   docker compose down --remove-orphans
    ```
+
+   `--remove-orphans` stops the old `stremio-ncore-addon` container even from the new checkout. If you
+   already ran `git pull`, `git rev-parse HEAD@{1}` (or `git reflog`) gives the previous commit; record
+   that one in step 4 instead of the current one.
 
 2. Back up the volume:
 
@@ -151,21 +171,24 @@ project is the folder name, for example `stremio-ncore-addon_addon-data`).
    sudo chown -R 65532:65532 <DOWNLOADS_HOST_DIR>
    ```
 
-4. Start the Go image. Existing torrents resume from their stored bitfields without
-   re-verification.
+4. Record your current commit (the rollback needs it), pull the new code and start both
+   containers. Existing torrents resume from their stored bitfields without re-verification.
 
    ```sh
-   docker compose -f compose.go.yaml up -d
+   git rev-parse HEAD > ../sna-before-upgrade.txt
+   git pull
+   docker compose up -d --build
    ```
 
-5. To roll back, stop the Go container, give the files back to root and start the TS
-   image (v0.10, see its compose file in the git history) again:
+5. To roll back, stop the stack, check out the commit you recorded, give the files
+   back to root and start the old stack again:
 
    ```sh
-   docker compose -f compose.go.yaml down
+   docker compose down --remove-orphans
    docker run --rm -v stremio-ncore-addon_addon-data:/addon busybox chown -R 0:0 /addon
    sudo chown -R 0:0 <DOWNLOADS_HOST_DIR>
-   docker compose up -d   # with the v0.10 compose.yaml
+   git checkout "$(cat ../sna-before-upgrade.txt)"
+   docker compose up -d --build
    ```
 
    The TS image reads the same database, because goose leaves Drizzle's migration table
