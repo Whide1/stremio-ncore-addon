@@ -1,5 +1,7 @@
 import { useAppForm } from '@client/components/form';
 import { AddonSettingsFields } from '@client/components/form/field-groups/addon-settings-fields';
+import { Button } from '@client/components/ui/button';
+import { Card, CardContent, CardFooter } from '@client/components/ui/card';
 import { api, unwrap } from '@client/integrations/api';
 import type { Configuration } from '@client/integrations/api/types';
 import { configQueryOptions } from '@client/integrations/tanstack-query/queries/config';
@@ -7,8 +9,8 @@ import {
   updateConfigSchema,
   type UpdateConfigRequest,
 } from '@client/shared/schemas/config';
-import { toast } from '@heroui/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 
 export function ConfigSettingsForm({ config }: { config: Configuration }) {
   const queryClient = useQueryClient();
@@ -31,15 +33,13 @@ export function ConfigSettingsForm({ config }: { config: Configuration }) {
     onSubmit: async ({ value }) => {
       try {
         await mutateAsync(value);
-        toast.success('Configuration updated successfully.', {
-          timeout: 5000,
-        });
+        toast.success('Settings saved');
         await queryClient.refetchQueries(configQueryOptions);
         form.reset(value);
       } catch (error) {
-        toast.danger('Failed to update configuration.', {
+        toast.error('Could not save settings', {
           description: (error as Error).message,
-          timeout: 8000,
+          duration: 8000,
         });
       }
     },
@@ -51,27 +51,44 @@ export function ConfigSettingsForm({ config }: { config: Configuration }) {
   return (
     <form.AppForm>
       <form
-        // validationBehavior="native"
-        className="flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault();
           form.handleSubmit();
         }}
       >
-        <AddonSettingsFields
-          form={form}
-          fields={{
-            localIp: 'localIp',
-            remoteUrl: 'remoteUrl',
-            deleteAfterHitnrun: 'deleteAfterHitnrun',
-            downloadTarget: 'downloadTarget',
-            torboxApiKey: 'torboxApiKey',
-          }}
-          hasTorboxApiKey={config.hasTorboxApiKey}
-        />
-        <form.SubmitButton buttonMode="update" className="w-fit">
-          Save settings
-        </form.SubmitButton>
+        <Card className="gap-0 py-0">
+          <CardContent className="p-6">
+            <AddonSettingsFields
+              form={form}
+              fields={{
+                localIp: 'localIp',
+                remoteUrl: 'remoteUrl',
+                deleteAfterHitnrun: 'deleteAfterHitnrun',
+                downloadTarget: 'downloadTarget',
+                torboxApiKey: 'torboxApiKey',
+              }}
+              hasTorboxApiKey={config.hasTorboxApiKey}
+            />
+          </CardContent>
+          <CardFooter className="justify-end gap-2 border-t border-border bg-muted/40 px-6 py-3 [.border-t]:pt-3">
+            <form.Subscribe selector={(state) => state.isDirty}>
+              {(isDirty) => (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={!isDirty}
+                  onClick={() => form.reset()}
+                >
+                  Discard
+                </Button>
+              )}
+            </form.Subscribe>
+            <form.SubmitButton buttonMode="update" size="sm">
+              Save changes
+            </form.SubmitButton>
+          </CardFooter>
+        </Card>
       </form>
     </form.AppForm>
   );

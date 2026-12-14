@@ -18,19 +18,20 @@ export const UpdateUserFields = withFieldGroup({
     return (
       <div className="grid gap-4 grid-cols-1 md:grid-cols-2">
         <group.AppField name="username">
-          {(field) => <field.TextField isRequired label="Username" />}
+          {(field) => <field.TextField required label="Username" />}
         </group.AppField>
         <group.AppField name="preferredLanguage">
           {(field) => (
-            <field.SelectField isRequired options={languageOptions} label="Language" />
+            <field.SelectField required options={languageOptions} label="Language" />
           )}
         </group.AppField>
         <group.AppField name="preferredResolutions">
           {(field) => (
-            <field.MultiSelectField
-              isRequired
+            <field.CheckboxGroupField
+              required
               options={resolutionOptions}
               label="Resolutions"
+              className="md:col-span-2"
             />
           )}
         </group.AppField>

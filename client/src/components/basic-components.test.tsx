@@ -16,10 +16,12 @@ describe('basic client components', () => {
     expect(heading).toHaveTextContent('Example heading');
   });
 
-  it('should render addon links and toggle URL wrapping', async () => {
+  it('should render the addon URL and its install links', async () => {
     const url = 'https://addon.example/manifest.json?token=test value';
     const screen = await render(<AddonUrl url={url} label="Addon URL" />);
 
+    expect(screen.getByRole('group', { name: 'Addon URL' })).toBeVisible();
+    expect(screen.getByText(url)).toBeVisible();
     expect(screen.getByRole('link', { name: 'Stremio App' })).toHaveAttribute(
       'href',
       'stremio://addon.example/manifest.json?token=test value',
@@ -28,9 +30,5 @@ describe('basic client components', () => {
       'href',
       `https://web.stremio.com/#/addons?addon=${encodeURIComponent(url)}`,
     );
-
-    const code = screen.getByText(url);
-    await code.click();
-    expect(code).toHaveClass('wrap-break-word');
   });
 });

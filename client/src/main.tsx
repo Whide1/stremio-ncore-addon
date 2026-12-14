@@ -2,8 +2,8 @@ import { RouterProvider, createRouter } from '@tanstack/react-router';
 import { StrictMode } from 'react';
 import ReactDOM from 'react-dom/client';
 
-import * as HeroUiProvider from './integrations/heroui/root-provider';
 import * as TanStackQueryProvider from './integrations/tanstack-query/root-provider';
+import * as UiProvider from './integrations/ui/root-provider';
 import reportWebVitals from './reportWebVitals';
 
 import './styles.css';
@@ -38,9 +38,9 @@ if (rootElement && !rootElement.innerHTML) {
   root.render(
     <StrictMode>
       <TanStackQueryProvider.Provider {...TanStackQueryProviderContext}>
-        <HeroUiProvider.Provider>
+        <UiProvider.Provider>
           <RouterProvider router={router} />
-        </HeroUiProvider.Provider>
+        </UiProvider.Provider>
       </TanStackQueryProvider.Provider>
     </StrictMode>,
   );

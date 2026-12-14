@@ -1,5 +1,4 @@
 allowBuilds:
-  '@heroui/shared-utils': true
   '@parcel/watcher': true
   bufferutil: true
   esbuild: true

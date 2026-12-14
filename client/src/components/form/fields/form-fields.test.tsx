@@ -13,7 +13,7 @@ vi.mock('../index', () => ({
 }));
 
 import { CheckboxField } from './checkbox';
-import { MultiSelectField, SelectField } from './select';
+import { CheckboxGroupField, SelectField } from './select';
 import { TextField } from './text-field';
 
 describe('form fields', () => {
@@ -27,7 +27,7 @@ describe('form fields', () => {
     const screen = await render(
       <>
         <SelectField label="Single" options={[{ label: 'One', value: 'one' }]} />
-        <MultiSelectField label="Multiple" options={[{ label: 'One', value: 'one' }]} />
+        <CheckboxGroupField label="Multiple" options={[{ label: 'One', value: 'one' }]} />
       </>,
     );
 
@@ -38,6 +38,8 @@ describe('form fields', () => {
   it('should render a checkbox from its context', async () => {
     const screen = await render(<CheckboxField>Accept terms</CheckboxField>);
 
-    expect(screen.getByRole('checkbox', { name: 'Accept terms' })).toBeVisible();
+    await expect
+      .element(screen.getByRole('checkbox', { name: 'Accept terms' }))
+      .toBeVisible();
   });
 });

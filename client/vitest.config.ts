@@ -1,9 +1,13 @@
+import tailwindcss from '@tailwindcss/vite';
 import { playwright } from '@vitest/browser-playwright';
 import { defineConfig } from 'vitest/config';
 
 import { allowClipboard } from './src/test-utils/commands';
 
 export default defineConfig({
+  // Tests render with the app's real styles: shadcn/ui components are sized and
+  // laid out by Tailwind utilities.
+  plugins: [tailwindcss()],
   resolve: {
     tsconfigPaths: true,
   },

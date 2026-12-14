@@ -1,15 +1,20 @@
-import { Text } from '@client/components/text';
+import { ConfirmDialog } from '@client/components/confirm-dialog';
+import { Button } from '@client/components/ui/button';
 import { api, unwrap } from '@client/integrations/api';
 import { QueryKeys } from '@client/integrations/tanstack-query/keys';
-import { Button, Modal, toast, useOverlayState } from '@heroui/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useCallback } from 'react';
+import { BrushCleaningIcon } from 'lucide-react';
+import { useCallback, useState } from 'react';
+import { toast } from 'sonner';
 
 import { DeletionResultsModal } from './deletion-results-modal';
 
 export function DeleteUnnecessaryTorrents({
+  count,
   isDisabled = false,
 }: {
+  /** How many torrents the server reports as unnecessary. */
+  count: number;
   isDisabled?: boolean;
 }) {
   const queryClient = useQueryClient();
@@ -17,25 +22,30 @@ export function DeleteUnnecessaryTorrents({
     mutationFn: async () => unwrap(await api.DELETE('/api/torrents/unnecessary')),
   });
 
-  const state = useOverlayState({
-    onOpenChange: (isOpen) => {
-      if (!isOpen) {
-        deleteMutation.reset();
+  const [isOpen, setIsOpen] = useState(false);
+  const { reset } = deleteMutation;
+  const setOpen = useCallback(
+    (open: boolean) => {
+      setIsOpen(open);
+      if (!open) {
+        reset();
       }
     },
-  });
+    [reset],
+  );
+  const close = useCallback(() => setOpen(false), [setOpen]);
 
   const deleteUnnecessaryTorrents = useCallback(async () => {
     try {
       const result = await deleteMutation.mutateAsync();
       if (result.failed.length === 0) {
         toast.success(
-          `Successfully deleted ${result.deleted.length} unnecessary torrents`,
+          `Deleted ${result.deleted.length} unnecessary ${result.deleted.length === 1 ? 'torrent' : 'torrents'}`,
         );
-        state.close();
+        close();
       }
     } catch (error) {
-      toast.danger('Failed to delete unnecessary torrents', {
+      toast.error('Could not delete the unnecessary torrents', {
         description: (error as Error).message,
       });
     } finally {
@@ -43,58 +53,33 @@ export function DeleteUnnecessaryTorrents({
         queryKey: [QueryKeys.TORRENTS, QueryKeys.UNNECESSARY_TORRENTS],
       });
     }
-  }, [queryClient, deleteMutation, state]);
+  }, [queryClient, deleteMutation, close]);
+
+  const noun = count === 1 ? 'torrent' : 'torrents';
 
   return (
     <>
       <Button
-        variant="danger-soft"
-        onPress={state.open}
-        isDisabled={isDisabled || deleteMutation.isPending}
+        variant="outline"
+        size="sm"
+        onClick={() => setOpen(true)}
+        disabled={isDisabled || count === 0 || deleteMutation.isPending}
       >
-        Delete unnecessary torrents
+        <BrushCleaningIcon aria-hidden="true" />
+        Clean up{count > 0 ? ` (${count})` : ''}
       </Button>
 
-      <Modal>
-        <Modal.Backdrop
-          isOpen={state.isOpen}
-          isDismissable={!deleteMutation.isPending}
-          onOpenChange={state.setOpen}
-        >
-          <Modal.Container size="lg">
-            <Modal.Dialog>
-              <Modal.Header>
-                <Modal.Heading>Delete unnecessary torrents</Modal.Heading>
-              </Modal.Header>
-              <Modal.Body>
-                <Text as="p">
-                  This will attempt to delete unnecessary torrents. This action cannot be
-                  undone.
-                </Text>
-              </Modal.Body>
-              <Modal.Footer>
-                <Button
-                  variant="tertiary"
-                  onPress={state.close}
-                  isDisabled={deleteMutation.isPending}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  variant="danger"
-                  onPress={deleteUnnecessaryTorrents}
-                  isPending={deleteMutation.isPending}
-                  isDisabled={deleteMutation.isPending}
-                >
-                  Delete torrents
-                </Button>
-              </Modal.Footer>
-            </Modal.Dialog>
-          </Modal.Container>
-        </Modal.Backdrop>
-      </Modal>
+      <ConfirmDialog
+        open={isOpen && deleteMutation.data === undefined}
+        onOpenChange={setOpen}
+        title={`Delete ${count} unnecessary ${noun}?`}
+        description="nCore no longer requires seeding them and nobody has watched them in the last two hours. Their files are removed from this server. This cannot be undone."
+        confirmLabel={`Delete ${noun}`}
+        onConfirm={deleteUnnecessaryTorrents}
+        isPending={deleteMutation.isPending}
+      />
 
-      <DeletionResultsModal result={deleteMutation.data ?? null} onClose={state.close} />
+      <DeletionResultsModal result={deleteMutation.data ?? null} onClose={close} />
     </>
   );
 }

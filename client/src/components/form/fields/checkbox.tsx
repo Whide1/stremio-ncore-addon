@@ -1,32 +1,59 @@
-import { Checkbox, FieldError } from '@heroui/react';
-import type { ComponentProps } from 'react';
+import { Checkbox } from '@client/components/ui/checkbox';
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from '@client/components/ui/field';
+import { useId, type ComponentProps, type ReactNode } from 'react';
 
 import { useFieldContext } from '../index';
 
 type CheckboxFieldProps = Omit<
   ComponentProps<typeof Checkbox>,
-  'children' | 'isSelected' | 'onChange'
+  'children' | 'checked' | 'onCheckedChange' | 'name' | 'id'
 > & {
-  children?: React.ReactNode;
+  children?: ReactNode;
+  description?: ReactNode;
 };
 
-export function CheckboxField({ children, ...props }: CheckboxFieldProps) {
+export function CheckboxField({
+  children,
+  description,
+  className,
+  ...props
+}: CheckboxFieldProps) {
   const field = useFieldContext<boolean>();
+  const id = useId();
+  const descriptionId = `${id}-description`;
+  const isInvalid = !field.state.meta.isValid;
 
   return (
-    <Checkbox
-      {...props}
-      isSelected={field.state.value}
-      onChange={field.handleChange}
-      isInvalid={!field.state.meta.isValid}
+    <Field
+      orientation="horizontal"
+      data-invalid={isInvalid || undefined}
+      className={className}
     >
-      <Checkbox.Content>
-        <Checkbox.Control>
-          <Checkbox.Indicator />
-        </Checkbox.Control>
-        {children}
-      </Checkbox.Content>
-      <FieldError>{field.state.meta.errors[0]?.message}</FieldError>
-    </Checkbox>
+      <Checkbox
+        {...props}
+        id={id}
+        name={field.name}
+        checked={field.state.value}
+        onCheckedChange={(checked) => field.handleChange(checked === true)}
+        onBlur={field.handleBlur}
+        aria-invalid={isInvalid || undefined}
+        aria-describedby={description ? descriptionId : undefined}
+      />
+      <FieldContent>
+        <FieldLabel htmlFor={id} className="font-normal">
+          {children}
+        </FieldLabel>
+        {description && (
+          <FieldDescription id={descriptionId}>{description}</FieldDescription>
+        )}
+        {isInvalid && <FieldError errors={field.state.meta.errors} />}
+      </FieldContent>
+    </Field>
   );
 }

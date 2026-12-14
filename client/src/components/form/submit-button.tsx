@@ -1,9 +1,13 @@
-import { Button, type ButtonProps } from '@heroui/react';
+import { Button } from '@client/components/ui/button';
 import { useStore } from '@tanstack/react-form';
+import type { ComponentProps } from 'react';
 
 import { useFormContext } from './index';
 
-type SubmitButtonProps = Omit<ButtonProps, 'type' | 'isDisabled' | 'isPending'> & {
+type SubmitButtonProps = Omit<
+  ComponentProps<typeof Button>,
+  'type' | 'disabled' | 'loading'
+> & {
   buttonMode?: 'create' | 'update';
 };
 
@@ -15,7 +19,5 @@ export function SubmitButton({ buttonMode = 'create', ...props }: SubmitButtonPr
     store.isDirty,
   ]);
   const isEnabled = buttonMode === 'create' ? canSubmit : canSubmit && isDirty;
-  return (
-    <Button {...props} type="submit" isDisabled={!isEnabled} isPending={isSubmitting} />
-  );
+  return <Button {...props} type="submit" disabled={!isEnabled} loading={isSubmitting} />;
 }

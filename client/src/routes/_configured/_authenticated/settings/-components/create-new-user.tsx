@@ -3,31 +3,51 @@ import {
   CreateUserFields,
   createUserFormDefaultValues,
 } from '@client/components/form/field-groups/create-user-fields';
-import { Text } from '@client/components/text';
+import { Button } from '@client/components/ui/button';
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@client/components/ui/dialog';
 import { api, unwrap } from '@client/integrations/api';
 import { QueryKeys } from '@client/integrations/tanstack-query/keys';
 import { createUserSchema, type CreateUserRequest } from '@client/shared/schemas/user';
-import { Button, Card, toast } from '@heroui/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { PlusIcon } from 'lucide-react';
 import { useState } from 'react';
+import { toast } from 'sonner';
 
 export function CreateNewUser() {
-  const [isCreateFormVisible, setIsCreateFormVisible] = useState(false);
-  const closeForm = () => setIsCreateFormVisible(false);
-  const openForm = () => setIsCreateFormVisible(true);
+  const [isOpen, setIsOpen] = useState(false);
 
   return (
-    <div className="space-y-4">
-      <Button className="w-fit" isDisabled={isCreateFormVisible} onPress={openForm}>
-        <PlusIcon /> Create new user
-      </Button>
-      {isCreateFormVisible && <CreateUserForm onClose={closeForm} />}
-    </div>
+    <Dialog open={isOpen} onOpenChange={setIsOpen}>
+      <DialogTrigger asChild>
+        <Button size="sm" variant="outline">
+          <PlusIcon aria-hidden="true" />
+          New user
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>New user</DialogTitle>
+          <DialogDescription>
+            They get their own addon URL. Share the username and password so they can sign
+            in here and copy it.
+          </DialogDescription>
+        </DialogHeader>
+        <CreateUserForm onDone={() => setIsOpen(false)} />
+      </DialogContent>
+    </Dialog>
   );
 }
 
-function CreateUserForm({ onClose }: { onClose: () => void }) {
+function CreateUserForm({ onDone }: { onDone: () => void }) {
   const queryClient = useQueryClient();
   const { mutateAsync } = useMutation({
     mutationFn: async (data: CreateUserRequest) => {
@@ -38,59 +58,49 @@ function CreateUserForm({ onClose }: { onClose: () => void }) {
     onSubmit: async ({ value }) => {
       try {
         await mutateAsync(value);
-        toast.success('User created successfully', {
-          description: `User "${value.username}" has been created.`,
-          timeout: 5000,
+        toast.success('User created', {
+          description: `${value.username} can now sign in.`,
         });
         await queryClient.refetchQueries({ queryKey: [QueryKeys.USERS] });
-        onClose();
+        onDone();
       } catch (error) {
-        toast.danger('Failed to create user', {
+        toast.error('Could not create the user', {
           description: (error as Error).message,
-          timeout: 5000,
+          duration: 10_000,
         });
       }
     },
     defaultValues: createUserFormDefaultValues,
     validators: { onChange: createUserSchema },
   });
+
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
         form.handleSubmit();
       }}
-      className="rounded-xl"
+      className="flex flex-col gap-6"
     >
-      <Card className="space-y-4 rounded-xl p-4">
-        <Text as="h3" variant="heading-md">
-          Create new user
-        </Text>
-        <form.AppForm>
-          <CreateUserFields
-            form={form}
-            fields={{
-              username: 'username',
-              password: 'password',
-              preferredLanguage: 'preferredLanguage',
-              preferredResolutions: 'preferredResolutions',
-            }}
-          />
-          <div className="flex gap-4">
-            <form.SubmitButton>Create User</form.SubmitButton>
-            <Button
-              type="button"
-              variant="tertiary"
-              onPress={() => {
-                form.reset();
-                onClose();
-              }}
-            >
+      <form.AppForm>
+        <CreateUserFields
+          form={form}
+          fields={{
+            username: 'username',
+            password: 'password',
+            preferredLanguage: 'preferredLanguage',
+            preferredResolutions: 'preferredResolutions',
+          }}
+        />
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button type="button" variant="outline">
               Cancel
             </Button>
-          </div>
-        </form.AppForm>
-      </Card>
+          </DialogClose>
+          <form.SubmitButton>Create user</form.SubmitButton>
+        </DialogFooter>
+      </form.AppForm>
     </form>
   );
 }

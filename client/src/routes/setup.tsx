@@ -1,7 +1,8 @@
+import { AuthShell } from '@client/components/auth-shell';
 import { useAppForm } from '@client/components/form';
 import { AddonSettingsFields } from '@client/components/form/field-groups/addon-settings-fields';
 import { CreateUserFields } from '@client/components/form/field-groups/create-user-fields';
-import { Text } from '@client/components/text';
+import { Card } from '@client/components/ui/card';
 import { api, unwrap } from '@client/integrations/api';
 import { isConfiguredQueryOptions } from '@client/integrations/tanstack-query/queries/config';
 import { type DownloadTarget } from '@client/shared/config';
@@ -10,10 +11,10 @@ import {
   type CreateConfigRequest,
 } from '@client/shared/schemas/config';
 import { Language, Resolution } from '@client/shared/user';
-import { Card, Form, toast } from '@heroui/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute, redirect, useRouter } from '@tanstack/react-router';
 import { useLayoutEffect, useRef } from 'react';
+import { toast } from 'sonner';
 
 export const Route = createFileRoute('/setup')({
   component: RouteComponent,
@@ -80,14 +81,14 @@ function RouteComponent() {
         await mutateAsync(value);
         toast.success('Setup complete', {
           description: 'You can now log in with your admin account.',
-          timeout: 5000,
+          duration: 5000,
         });
         await queryClient.refetchQueries(isConfiguredQueryOptions);
         await router.invalidate();
       } catch (error) {
-        toast.danger('Setup failed', {
+        toast.error('Setup failed', {
           description: (error as Error)?.message,
-          timeout: 5000,
+          duration: 5000,
         });
         firstFieldRef.current?.focus();
       }
@@ -95,54 +96,86 @@ function RouteComponent() {
   });
 
   return (
-    <div className="min-h-dvh flex items-center justify-center p-4">
-      <div className="max-w-2xl w-full flex flex-col gap-4">
-        <Text as="h1" variant="heading-lg">
-          Setup <span>🛠️</span>
-        </Text>
-        <form.AppForm>
-          <Form
-            className="flex flex-col gap-6 py-4"
-            validationBehavior="native"
-            onSubmit={(e) => {
-              e.preventDefault();
-              form.handleSubmit();
-            }}
-          >
-            <div className="grid gap-4 w-full">
-              <Text as="h2" variant="heading-sm">
-                Addon settings
-              </Text>
-              <AddonSettingsFields
-                form={form}
-                fields={{
-                  localIp: 'localIp',
-                  remoteUrl: 'remoteUrl',
-                  deleteAfterHitnrun: 'deleteAfterHitnrun',
-                  downloadTarget: 'downloadTarget',
-                  torboxApiKey: 'torboxApiKey',
-                }}
-              />
-            </div>
+    <AuthShell
+      title="Set up SNA"
+      description="Connect the addon to your network and create the admin account. You can change all of this later in Settings."
+      className="max-w-2xl"
+    >
+      <form.AppForm>
+        <form
+          className="flex flex-col gap-6"
+          onSubmit={(e) => {
+            e.preventDefault();
+            form.handleSubmit();
+          }}
+        >
+          <Card className="gap-6 p-6">
+            <SetupStep
+              step={1}
+              title="Addon"
+              description="How Stremio reaches this server and where torrents go."
+            />
+            <AddonSettingsFields
+              form={form}
+              fields={{
+                localIp: 'localIp',
+                remoteUrl: 'remoteUrl',
+                deleteAfterHitnrun: 'deleteAfterHitnrun',
+                downloadTarget: 'downloadTarget',
+                torboxApiKey: 'torboxApiKey',
+              }}
+            />
+          </Card>
 
-            <Card className="grid gap-4 w-full p-6">
-              <Text as="h2" variant="heading-sm">
-                Admin account
-              </Text>
-              <CreateUserFields
-                form={form}
-                fields={{
-                  username: 'admin.username',
-                  password: 'admin.password',
-                  preferredLanguage: 'admin.preferredLanguage',
-                  preferredResolutions: 'admin.preferredResolutions',
-                }}
-              />
-            </Card>
+          <Card className="gap-6 p-6">
+            <SetupStep
+              step={2}
+              title="Admin account"
+              description="Manages settings, users and torrents. Its preferences rank the streams it sees."
+            />
+            <CreateUserFields
+              form={form}
+              fields={{
+                username: 'admin.username',
+                password: 'admin.password',
+                preferredLanguage: 'admin.preferredLanguage',
+                preferredResolutions: 'admin.preferredResolutions',
+              }}
+            />
+          </Card>
 
-            <form.SubmitButton className="w-full">Complete setup</form.SubmitButton>
-          </Form>
-        </form.AppForm>
+          <form.SubmitButton size="lg" className="w-full">
+            Complete setup
+          </form.SubmitButton>
+        </form>
+      </form.AppForm>
+    </AuthShell>
+  );
+}
+
+function SetupStep({
+  step,
+  title,
+  description,
+}: {
+  step: number;
+  title: string;
+  description: string;
+}) {
+  return (
+    <div className="flex items-start gap-3">
+      <span
+        aria-hidden="true"
+        className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-link"
+      >
+        {step}
+      </span>
+      <div className="flex flex-col gap-0.5">
+        <h2 className="font-semibold leading-6">
+          <span className="sr-only">Step {step}: </span>
+          {title}
+        </h2>
+        <p className="text-sm text-muted-foreground">{description}</p>
       </div>
     </div>
   );

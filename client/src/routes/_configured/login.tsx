@@ -1,12 +1,13 @@
+import { AuthShell } from '@client/components/auth-shell';
 import { useAppForm } from '@client/components/form';
-import { Text } from '@client/components/text';
+import { Card } from '@client/components/ui/card';
 import { api, unwrap } from '@client/integrations/api';
 import { meOrNullQueryOptions } from '@client/integrations/tanstack-query/queries/me';
 import { loginSchema, type LoginCredentials } from '@client/shared/schemas/login';
-import { Form, toast } from '@heroui/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute, redirect, useRouter } from '@tanstack/react-router';
 import { useLayoutEffect, useRef } from 'react';
+import { toast } from 'sonner';
 
 export const Route = createFileRoute('/_configured/login')({
   beforeLoad: async ({ context }) => {
@@ -44,15 +45,13 @@ function RouteComponent() {
     onSubmit: async ({ formApi, value }) => {
       try {
         await mutateAsync(value);
-        toast.success('Login successful', {
-          timeout: 3000,
-        });
+        toast.success('Signed in', { duration: 3000 });
         await queryClient.refetchQueries(meOrNullQueryOptions);
         await router.invalidate();
       } catch (error) {
-        toast.danger('Login failed', {
+        toast.error('Sign in failed', {
           description: (error as Error)?.message,
-          timeout: 5000,
+          duration: 5000,
         });
         formApi.reset();
         firstFieldRef.current?.focus();
@@ -65,15 +64,11 @@ function RouteComponent() {
   });
 
   return (
-    <div className="min-h-dvh flex items-center justify-center p-4">
-      <div className="max-w-sm w-full flex flex-col gap-4">
-        <Text as="h1" variant="heading-lg">
-          Log in <span>👋</span>
-        </Text>
+    <AuthShell title="Sign in" description="Use your SNA account to manage the addon.">
+      <Card className="p-6">
         <form.AppForm>
-          <Form
-            className="flex flex-col gap-4 py-4"
-            validationBehavior="native"
+          <form
+            className="flex flex-col gap-5"
             onSubmit={(e) => {
               e.preventDefault();
               form.handleSubmit();
@@ -82,28 +77,30 @@ function RouteComponent() {
             <form.AppField name="username">
               {(field) => (
                 <field.TextField
-                  isRequired
+                  required
                   label="Username"
                   ref={firstFieldRef}
                   autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
                 />
               )}
             </form.AppField>
             <form.AppField name="password">
               {(field) => (
                 <field.TextField
-                  isRequired
+                  required
                   type="password"
                   label="Password"
-                  autoComplete="password"
+                  autoComplete="current-password"
                 />
               )}
             </form.AppField>
 
-            <form.SubmitButton className="w-full">Log in</form.SubmitButton>
-          </Form>
+            <form.SubmitButton className="mt-1 w-full">Sign in</form.SubmitButton>
+          </form>
         </form.AppForm>
-      </div>
-    </div>
+      </Card>
+    </AuthShell>
   );
 }

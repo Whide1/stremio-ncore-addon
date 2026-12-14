@@ -1,4 +1,5 @@
-import { Button, Tooltip } from '@heroui/react';
+import { Button } from '@client/components/ui/button';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@client/components/ui/tooltip';
 import { CopyIcon, CopyXIcon, CopyCheckIcon } from 'lucide-react';
 import { useState } from 'react';
 
@@ -45,23 +46,20 @@ export function CopyToClipboard({ text }: { text: string }) {
 
   return (
     <Tooltip
-      delay={500}
-      isOpen={tooltipStateMap[buttonState].isOpen ?? isTooltipOpen}
-      onOpenChange={(isOpen) => setIsTooltipOpen(isOpen)}
+      open={tooltipStateMap[buttonState].isOpen ?? isTooltipOpen}
+      onOpenChange={setIsTooltipOpen}
     >
-      <Tooltip.Trigger aria-label="Copy tooltip">
+      <TooltipTrigger asChild>
         <Button
-          size="sm"
-          className="h-6"
-          onPress={handleCopy}
-          isIconOnly
+          size="icon-sm"
+          onClick={handleCopy}
           aria-label="Copy to clipboard"
-          variant="tertiary"
+          variant="ghost"
         >
           <Icon size={16} data-testid={`icon-${buttonState}`} />
         </Button>
-      </Tooltip.Trigger>
-      <Tooltip.Content>{tooltipStateMap[buttonState].content}</Tooltip.Content>
+      </TooltipTrigger>
+      <TooltipContent>{tooltipStateMap[buttonState].content}</TooltipContent>
     </Tooltip>
   );
 }

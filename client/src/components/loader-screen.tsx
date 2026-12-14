@@ -1,9 +1,9 @@
-import { Spinner } from '@heroui/react';
+import { Spinner } from '@client/components/ui/spinner';
 
 export function LoaderScreen() {
   return (
     <div className="min-h-full flex items-center justify-center">
-      <Spinner size="lg" />
+      <Spinner className="size-8" />
     </div>
   );
 }

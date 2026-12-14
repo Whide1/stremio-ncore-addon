@@ -1,21 +1,21 @@
-import { Text } from '@client/components/text';
+import { ErrorState } from '@client/components/states';
+import { Card } from '@client/components/ui/card';
+import { Skeleton } from '@client/components/ui/skeleton';
 import type { User } from '@client/integrations/api/types';
 import { usersQueryOptions } from '@client/integrations/tanstack-query/queries/users';
-import { Button, Skeleton } from '@heroui/react';
 import { useQuery } from '@tanstack/react-query';
-import type { PropsWithChildren } from 'react';
 
-import { CreateNewUser } from './create-new-user';
-import { UserCard } from './user-card/user-card';
+import { UserRow } from './user-row/user-row';
 
-function Wrapper({ children }: PropsWithChildren) {
+export function UserList({ users, me }: { users: User[]; me: User }) {
   return (
-    <div className="space-y-4">
-      <Text as="h2" variant="heading-sm">
-        <span>👥</span> Users
-      </Text>
-      <div className="flex flex-col gap-4">{children}</div>
-    </div>
+    <Card className="gap-0 overflow-hidden py-0">
+      <ul className="divide-y divide-border">
+        {users.map((user) => (
+          <UserRow key={user.id} user={user} isMe={user.id === me.id} />
+        ))}
+      </ul>
+    </Card>
   );
 }
 
@@ -24,40 +24,33 @@ export function Users({ me }: { me: User }) {
 
   if (query.isPending) {
     return (
-      <Wrapper>
-        {Array.from({ length: 1 }).map((_, index) => (
-          <Skeleton key={index} className="rounded-xl h-18" />
+      <Card className="gap-0 py-0" aria-label="Loading users">
+        {Array.from({ length: 2 }).map((_, index) => (
+          <div
+            key={index}
+            className="flex items-center gap-3 border-b px-4 py-3 last:border-b-0"
+          >
+            <Skeleton className="size-9 rounded-full" />
+            <div className="flex flex-col gap-1.5">
+              <Skeleton className="h-3.5 w-28" />
+              <Skeleton className="h-3 w-40" />
+            </div>
+          </div>
         ))}
-      </Wrapper>
+      </Card>
     );
   }
 
-  if (query.error) {
+  if (query.isError) {
     return (
-      <Wrapper>
-        <div className="bg-danger-soft rounded-xl flex flex-col items-center justify-center gap-4 w-full h-96">
-          <Text as="p" variant="body-lg" className="text-danger">
-            Failed to load users.
-          </Text>
-          {query.error && (
-            <Text variant="body-sm" as="pre" className="mt-2 text-danger">
-              {(query.error as Error).message}
-            </Text>
-          )}
-          <Button variant="danger-soft" onPress={() => query.refetch()}>
-            Retry
-          </Button>
-        </div>
-      </Wrapper>
+      <ErrorState
+        title="Could not load the users"
+        error={query.error}
+        onRetry={() => query.refetch()}
+        isRetrying={query.isFetching}
+      />
     );
   }
 
-  return (
-    <Wrapper>
-      {query.data.map((user) => (
-        <UserCard key={user.id} user={user} isMe={user.id === me.id} />
-      ))}
-      <CreateNewUser />
-    </Wrapper>
-  );
+  return <UserList users={query.data} me={me} />;
 }

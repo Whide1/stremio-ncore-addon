@@ -1,43 +1,53 @@
 import {
-  Description,
+  Field,
+  FieldDescription,
   FieldError,
-  Input,
-  Label,
-  TextField as HeroTextField,
-} from '@heroui/react';
-import type { ComponentProps, ReactNode, Ref } from 'react';
+  FieldLabel,
+} from '@client/components/ui/field';
+import { Input } from '@client/components/ui/input';
+import { useId, type ComponentProps, type ReactNode } from 'react';
 
-import { defaultFieldProps } from '../default-props';
 import { useFieldContext } from '../index';
+import { requiredMarkClass } from './required-mark';
 
 type TextFieldProps = Omit<
-  ComponentProps<typeof HeroTextField>,
-  'children' | 'isInvalid' | 'ref'
+  ComponentProps<typeof Input>,
+  'name' | 'value' | 'onChange' | 'onBlur' | 'id'
 > & {
   label?: ReactNode;
   description?: ReactNode;
-  ref?: Ref<HTMLInputElement>;
 };
 
-export function TextField({ label, description, ref, ...props }: TextFieldProps) {
+export function TextField({ label, description, className, ...props }: TextFieldProps) {
   const field = useFieldContext<string>();
+  const id = useId();
+  const descriptionId = `${id}-description`;
   const isInvalid = field.state.meta.isDirty && !field.state.meta.isValid;
+
   return (
-    <HeroTextField
-      {...defaultFieldProps}
-      {...props}
-      name={field.name}
-      isInvalid={isInvalid}
-    >
-      {label && <Label>{label}</Label>}
+    <Field data-invalid={isInvalid || undefined} className={className}>
+      {label && (
+        <FieldLabel
+          htmlFor={id}
+          className={props.required ? requiredMarkClass : undefined}
+        >
+          {label}
+        </FieldLabel>
+      )}
       <Input
-        className="text-base"
+        {...props}
+        id={id}
+        name={field.name}
         value={field.state.value}
         onChange={(event) => field.handleChange(event.target.value)}
-        ref={ref}
+        onBlur={field.handleBlur}
+        aria-invalid={isInvalid || undefined}
+        aria-describedby={description ? descriptionId : undefined}
       />
-      {description && <Description>{description}</Description>}
-      <FieldError>{field.state.meta.errors[0]?.message}</FieldError>
-    </HeroTextField>
+      {description && (
+        <FieldDescription id={descriptionId}>{description}</FieldDescription>
+      )}
+      {isInvalid && <FieldError errors={field.state.meta.errors} />}
+    </Field>
   );
 }

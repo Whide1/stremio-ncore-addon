@@ -11,7 +11,11 @@ A self-hostable Stremio addon that streams torrents from nCore, the Hungarian pr
 Two containers, defined in the root `compose.yaml`:
 
 - `server/`: the Go server (chi, goose, anacrolix torrent client, modernc SQLite). It is the only entry point (ports 3000 and 3443, torrent port 6881). It answers `/api/*`, the manifest, streams and playback itself. Any other GET or HEAD path is reverse-proxied to `CLIENT_URL` (compose sets `http://client:8080`) with the `Cookie` and `Authorization` headers stripped: 503 `web UI not configured: set CLIENT_URL` when unset, 502 `web UI unavailable` when the client is down. It replaced the TypeScript server (v0.10 and earlier; see the git history and tags). `server/README.md` covers its layout, dev setup and the **list of deliberate behavioural differences from the TypeScript server**. Keep that list current when you add a difference.
-- `client/`: the React SPA (TanStack Router/Query/Form, HeroUI, Tailwind) with all Node tooling. Its `Dockerfile` serves the Vite build with unprivileged nginx on internal port 8080, with no published port.
+- `client/`: the React SPA (TanStack Router/Query/Form, shadcn/ui, Tailwind) with all Node tooling. Its `Dockerfile` serves the Vite build with unprivileged nginx on internal port 8080, with no published port.
+
+### Client UI components
+
+The UI components in `client/src/components/ui` are shadcn/ui (Radix primitives, Tailwind v4), copied into the repo and owned by it: edit them in place (Button's `loading` prop and `destructive-soft` variant, Badge `warning`, Alert `success` and Progress `indicatorClassName` are local additions). Add a new one from `client/` with `pnpm dlx shadcn@latest add <name>` (`components.json` maps the aliases to `@client/...`). Then check the result: the CLI once wrote `import { cn } from "cn"` and installed the unrelated npm package `cn` instead of using `@client/lib/utils`, and it adds packages to `dependencies`, while this project keeps all UI packages in `devDependencies`. Theme tokens live in `client/src/theme.css`. The app is dark-only. Toasts use sonner (`import { toast } from 'sonner'`). `vitest.config.ts` loads the Tailwind plugin, because shadcn components get their size and layout from utility classes.
 
 ### API contract
 

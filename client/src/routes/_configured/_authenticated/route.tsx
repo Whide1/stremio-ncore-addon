@@ -18,7 +18,7 @@ export const Route = createFileRoute('/_configured/_authenticated')({
 function RouteComponent() {
   const { me } = Route.useRouteContext();
   return (
-    <Layout userRole={me.role}>
+    <Layout user={me}>
       <Outlet />
     </Layout>
   );

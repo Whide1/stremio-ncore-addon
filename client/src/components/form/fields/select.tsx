@@ -1,118 +1,135 @@
-import { FieldError, Label, ListBox, Select } from '@heroui/react';
-import type { ComponentProps, ReactNode } from 'react';
+import { Checkbox } from '@client/components/ui/checkbox';
+import {
+  Field,
+  FieldError,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+} from '@client/components/ui/field';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@client/components/ui/select';
+import { cn } from '@client/lib/utils';
+import { useId, type ReactNode } from 'react';
 
-import { defaultFieldProps } from '../default-props';
 import { useFieldContext } from '../index';
-
-type DisallowedSelectProps =
-  | 'children'
-  | 'name'
-  | 'value'
-  | 'defaultValue'
-  | 'onChange'
-  | 'selectionMode';
+import { requiredMarkClass } from './required-mark';
 
 export interface SelectOption<TValue extends string> {
   label: string;
   value: TValue;
 }
 
-type SelectFieldProps<TValue extends string> = Omit<
-  ComponentProps<typeof Select>,
-  DisallowedSelectProps
-> & {
+interface OptionsFieldProps<TValue extends string> {
   label?: ReactNode;
   options: SelectOption<TValue>[];
-};
+  required?: boolean;
+  className?: string;
+}
 
 export function SelectField<TValue extends string = string>({
   options,
   label,
-  ...selectProps
-}: SelectFieldProps<TValue>) {
+  required,
+  className,
+  placeholder = 'Select an option',
+}: OptionsFieldProps<TValue> & { placeholder?: string }) {
   const field = useFieldContext<TValue>();
+  const id = useId();
   const isInvalid = field.state.meta.isDirty && !field.state.meta.isValid;
+
   return (
-    <Select
-      {...defaultFieldProps}
-      {...selectProps}
-      selectionMode="single"
-      name={field.name}
-      value={field.state.value}
-      onChange={(selectedKey) => {
-        if (selectedKey !== null && !Array.isArray(selectedKey)) {
-          field.handleChange(selectedKey as TValue);
-        }
-      }}
-      onBlur={field.handleBlur}
-      isInvalid={isInvalid}
-    >
-      {label && <Label>{label}</Label>}
-      <Select.Trigger>
-        <Select.Value />
-        <Select.Indicator />
-      </Select.Trigger>
-      <Select.Popover>
-        <ListBox>
+    <Field data-invalid={isInvalid || undefined} className={className}>
+      {label && (
+        <FieldLabel htmlFor={id} className={required ? requiredMarkClass : undefined}>
+          {label}
+        </FieldLabel>
+      )}
+      <Select
+        name={field.name}
+        required={required}
+        // An empty string shows the placeholder.
+        value={field.state.value ?? ''}
+        onValueChange={(value) => field.handleChange(value as TValue)}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) {
+            field.handleBlur();
+          }
+        }}
+      >
+        <SelectTrigger id={id} className="w-full" aria-invalid={isInvalid || undefined}>
+          <SelectValue placeholder={placeholder} />
+        </SelectTrigger>
+        <SelectContent position="popper">
           {options.map((option) => (
-            <ListBox.Item key={option.value} id={option.value} textValue={option.label}>
+            <SelectItem key={option.value} value={option.value}>
               {option.label}
-              <ListBox.ItemIndicator />
-            </ListBox.Item>
+            </SelectItem>
           ))}
-        </ListBox>
-      </Select.Popover>
-      <FieldError>{field.state.meta.errors[0]?.message}</FieldError>
-    </Select>
+        </SelectContent>
+      </Select>
+      {isInvalid && <FieldError errors={field.state.meta.errors} />}
+    </Field>
   );
 }
 
-type MultiSelectFieldProps<TValue extends string> = Omit<
-  ComponentProps<typeof Select>,
-  DisallowedSelectProps
-> & {
-  label?: ReactNode;
-  options: SelectOption<TValue>[];
-};
-
-export function MultiSelectField<TValue extends string = string>({
+/** A multiple choice field: one checkbox per option, values kept in option order. */
+export function CheckboxGroupField<TValue extends string = string>({
   options,
   label,
-  ...selectProps
-}: MultiSelectFieldProps<TValue>) {
+  required,
+  className,
+}: OptionsFieldProps<TValue>) {
   const field = useFieldContext<TValue[]>();
+  const id = useId();
+  const selected = new Set(Array.isArray(field.state.value) ? field.state.value : []);
   const isInvalid = field.state.meta.isDirty && !field.state.meta.isValid;
+
+  const toggle = (value: TValue, isChecked: boolean) => {
+    if (isChecked) {
+      selected.add(value);
+    } else {
+      selected.delete(value);
+    }
+    field.handleChange(
+      options.filter((option) => selected.has(option.value)).map(({ value }) => value),
+    );
+  };
+
   return (
-    <Select
-      {...defaultFieldProps}
-      {...selectProps}
-      selectionMode="multiple"
-      name={field.name}
-      value={field.state.value}
-      onChange={(selectedKeys) => {
-        if (Array.isArray(selectedKeys)) {
-          field.handleChange(selectedKeys as TValue[]);
-        }
-      }}
-      onBlur={field.handleBlur}
-      isInvalid={isInvalid}
-    >
-      {label && <Label>{label}</Label>}
-      <Select.Trigger>
-        <Select.Value />
-        <Select.Indicator />
-      </Select.Trigger>
-      <Select.Popover>
-        <ListBox selectionMode="multiple">
-          {options.map((option) => (
-            <ListBox.Item key={option.value} id={option.value} textValue={option.label}>
-              {option.label}
-              <ListBox.ItemIndicator />
-            </ListBox.Item>
-          ))}
-        </ListBox>
-      </Select.Popover>
-      <FieldError>{field.state.meta.errors[0]?.message}</FieldError>
-    </Select>
+    <FieldSet data-invalid={isInvalid || undefined} className={className}>
+      {label && (
+        <FieldLegend
+          variant="label"
+          className={cn('mb-0 flex gap-2', required && requiredMarkClass)}
+        >
+          {label}
+        </FieldLegend>
+      )}
+      <div data-slot="checkbox-group" className="flex flex-wrap gap-x-5 gap-y-3">
+        {options.map((option) => {
+          const optionId = `${id}-${option.value}`;
+          return (
+            <Field key={option.value} orientation="horizontal" className="w-auto gap-2">
+              <Checkbox
+                id={optionId}
+                checked={selected.has(option.value)}
+                onCheckedChange={(checked) => toggle(option.value, checked === true)}
+                onBlur={field.handleBlur}
+                aria-invalid={isInvalid || undefined}
+              />
+              <FieldLabel htmlFor={optionId} className="font-normal">
+                {option.label}
+              </FieldLabel>
+            </Field>
+          );
+        })}
+      </div>
+      {isInvalid && <FieldError errors={field.state.meta.errors} />}
+    </FieldSet>
   );
 }

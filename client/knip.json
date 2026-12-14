@@ -13,5 +13,8 @@
   },
   "tanstack-router": {
     "entry": ["src/routeTree.gen.ts"]
+  },
+  "ignoreIssues": {
+    "src/components/ui/**": ["exports", "types"]
   }
 }

@@ -1,20 +1,59 @@
 import { useAppForm } from '@client/components/form';
 import { UpdateUserFields } from '@client/components/form/field-groups/update-user-fields';
+import { Button } from '@client/components/ui/button';
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@client/components/ui/dialog';
 import { api, unwrap } from '@client/integrations/api';
 import type { User } from '@client/integrations/api/types';
 import { QueryKeys } from '@client/integrations/tanstack-query/keys';
 import { updateUserSchema, type UpdateUserRequest } from '@client/shared/schemas/user';
-import { Button, toast } from '@heroui/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 
-export function EditUserForm({
+export function EditUserDialog({
   user,
   isMe,
-  onClose,
+  open,
+  onOpenChange,
 }: {
   user: User;
   isMe: boolean;
-  onClose: () => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>
+            {isMe ? 'Edit your profile' : `Edit ${user.username}`}
+          </DialogTitle>
+          <DialogDescription>
+            The language and resolutions decide which streams are listed first.
+          </DialogDescription>
+        </DialogHeader>
+        {/* Mounted only while open, so the form starts from the saved values each time. */}
+        <EditUserForm user={user} isMe={isMe} onDone={() => onOpenChange(false)} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function EditUserForm({
+  user,
+  isMe,
+  onDone,
+}: {
+  user: User;
+  isMe: boolean;
+  onDone: () => void;
 }) {
   const queryClient = useQueryClient();
   const { mutateAsync } = useMutation({
@@ -44,21 +83,14 @@ export function EditUserForm({
           await queryClient.invalidateQueries({ queryKey: [QueryKeys.ME] });
         }
         await queryClient.refetchQueries();
-        toast.success('User updated', {
-          description: isMe
-            ? 'Your user details have been updated successfully.'
-            : `User details for "${user.username}" have been updated successfully.`,
-          timeout: 5000,
-        });
-        onClose();
+        toast.success(isMe ? 'Profile updated' : `${value.username} updated`);
+        onDone();
       } catch (error) {
-        toast.danger(
-          isMe
-            ? 'Failed to update your user details'
-            : `Failed to update user "${user.username}"`,
+        toast.error(
+          isMe ? 'Could not update your profile' : `Could not update ${user.username}`,
           {
             description: (error as Error).message,
-            timeout: 10_000,
+            duration: 10_000,
           },
         );
       }
@@ -71,7 +103,7 @@ export function EditUserForm({
         e.preventDefault();
         form.handleSubmit();
       }}
-      className="flex flex-col gap-4"
+      className="flex flex-col gap-6"
     >
       <form.AppForm>
         <UpdateUserFields
@@ -82,12 +114,14 @@ export function EditUserForm({
             preferredResolutions: 'preferredResolutions',
           }}
         />
-        <div className="flex gap-4">
-          <form.SubmitButton buttonMode="update">Update User</form.SubmitButton>
-          <Button onPress={onClose} type="button">
-            Cancel
-          </Button>
-        </div>
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button type="button" variant="outline">
+              Cancel
+            </Button>
+          </DialogClose>
+          <form.SubmitButton buttonMode="update">Save changes</form.SubmitButton>
+        </DialogFooter>
       </form.AppForm>
     </form>
   );
