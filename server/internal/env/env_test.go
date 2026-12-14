@@ -83,3 +83,52 @@ func TestLogLevels(t *testing.T) {
 		}
 	}
 }
+
+func TestClientURL(t *testing.T) {
+	base := map[string]string{"NCORE_USERNAME": "u", "NCORE_PASSWORD": "p"}
+	with := func(v string, set bool) map[string]string {
+		m := map[string]string{}
+		for k, val := range base {
+			m[k] = val
+		}
+		if set {
+			m["CLIENT_URL"] = v
+		}
+		return m
+	}
+
+	for _, tc := range []struct {
+		name string
+		env  map[string]string
+		want string
+		ok   bool
+	}{
+		{"unset", with("", false), "", true},
+		{"empty", with("", true), "", true},
+		{"http", with("http://client:8080", true), "http://client:8080", true},
+		{"https", with("https://client.example", true), "https://client.example", true},
+		{"not a url", with("not a url", true), "", false},
+		{"ftp", with("ftp://client:21", true), "", false},
+		{"no scheme", with("client:8080", true), "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e, err := Load(lookupFrom(tc.env))
+			if (err == nil) != tc.ok {
+				t.Fatalf("err = %v, want ok=%v", err, tc.ok)
+			}
+			if !tc.ok {
+				if !strings.Contains(err.Error(), "CLIENT_URL") {
+					t.Errorf("error does not mention CLIENT_URL: %v", err)
+				}
+				return
+			}
+			if tc.want == "" {
+				if e.ClientURL != nil {
+					t.Errorf("ClientURL = %v, want nil", e.ClientURL)
+				}
+			} else if e.ClientURL == nil || e.ClientURL.String() != tc.want {
+				t.Errorf("ClientURL = %v, want %s", e.ClientURL, tc.want)
+			}
+		})
+	}
+}

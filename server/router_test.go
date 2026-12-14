@@ -9,11 +9,12 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
-	"testing/fstest"
 
 	"github.com/anacrolix/torrent/bencode"
 	"github.com/anacrolix/torrent/metainfo"
@@ -29,13 +30,14 @@ import (
 	"github.com/Whide1/stremio-ncore-addon/server/internal/torrentfile"
 	"github.com/Whide1/stremio-ncore-addon/server/internal/torrentstore"
 	"github.com/Whide1/stremio-ncore-addon/server/internal/user"
+	"github.com/Whide1/stremio-ncore-addon/server/internal/web"
 )
 
-// testWeb stands in for the built client in the test routers.
-var testWeb = fstest.MapFS{
-	"index.html":           {Data: []byte(testIndexHTML)},
-	"assets/app-abc123.js": {Data: []byte("app")},
-}
+// testWeb stands in for the client proxy in the test routers.
+var testWeb http.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Cache-Control", "no-cache")
+	_, _ = io.WriteString(w, testIndexHTML)
+})
 
 const testIndexHTML = `<!doctype html><title>spa</title>`
 
@@ -122,10 +124,49 @@ func TestSPAFallback(t *testing.T) {
 			t.Errorf("%s = %d %q", p, rec.Code, rec.Body)
 		}
 	}
+}
+
+func TestUnknownAPIPathNotProxied(t *testing.T) {
+	var mu sync.Mutex
+	var seen []string
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		seen = append(seen, r.URL.Path)
+		mu.Unlock()
+	}))
+	defer backend.Close()
+	u, _ := url.Parse(backend.URL)
+	d := dbtest.Fixture(t)
+	users := &user.Store{DB: d}
+	h := newRouter(Deps{
+		Web:      web.Handler(u, slog.New(slog.NewTextHandler(io.Discard, nil))),
+		Auth:     &auth.Auth{Users: users, Sessions: &auth.Sessions{DB: d}},
+		Users:    users,
+		Config:   &config.Store{DB: d, Users: users, HTTPSPort: 3443, LocalIPHostname: "local-ip.medicmobile.org"},
+		Torbox:   &torbox.Client{BaseURL: "http://127.0.0.1:1"},
+		Ncore:    ncore.New("http://127.0.0.1:1", "u", "p"),
+		Cinemeta: &stream.Cinemeta{BaseURL: "http://127.0.0.1:1"},
+	})
+
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/assets/gone.js", nil))
-	if rec.Code != http.StatusNotFound {
-		t.Errorf("missing asset = %d, want 404", rec.Code)
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/nope", nil))
+	if rec.Code != http.StatusNotFound || rec.Body.String() != "404 page not found\n" {
+		t.Errorf("/api/nope = %d %q", rec.Code, rec.Body)
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/manifest.json", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"id"`) {
+		t.Errorf("/manifest.json = %d %q", rec.Code, rec.Body)
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/settings", nil))
+	if rec.Code != http.StatusMethodNotAllowed {
+		t.Errorf("POST /settings = %d, want 405", rec.Code)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(seen) != 0 {
+		t.Errorf("backend saw %v", seen)
 	}
 }
 

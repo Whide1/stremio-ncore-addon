@@ -17,11 +17,5 @@ docker-compose.yaml
 downloads
 addon_dir.pnpm-store
 
-# The Go server's embedded client build (pnpm build). The directory is
-# re-included past the "dist" rule above so its .gitkeep is tracked.
-!server/internal/web/dist/
-server/internal/web/dist/*
-!server/internal/web/dist/.gitkeep
-
 # The Go server's local ADDON_DIR suggested in server/README.md.
 server/addon-dev

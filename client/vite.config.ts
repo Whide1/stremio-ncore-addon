@@ -15,8 +15,8 @@ const goRoutes = [
 ];
 
 /**
- * Client-only build for the Go server, which embeds the output
- * (server/internal/web).
+ * Client-only build. client/Dockerfile serves the output (dist) with nginx; the
+ * Go server proxies to that container.
  */
 export default defineConfig({
   root: 'src',
@@ -25,7 +25,7 @@ export default defineConfig({
     tsconfigPaths: true,
   },
   build: {
-    outDir: '../../server/internal/web/dist',
+    outDir: '../dist',
     emptyOutDir: true,
   },
   server: {

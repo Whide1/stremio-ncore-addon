@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && touch ../server/internal/web/dist/.gitkeep",
+    "build": "vite build",
+    "release": "docker buildx bake --file ../docker-bake.hcl --push",
     "typecheck": "tsc --noEmit --project tsconfig.app.json && tsc --noEmit --project tsconfig.test.json",
     "check": "pnpm fmt:check && pnpm lint:check && pnpm typecheck",
     "fmt:fix": "oxfmt",
