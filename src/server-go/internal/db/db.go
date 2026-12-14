@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/env"
 	_ "modernc.org/sqlite"
 )
 
@@ -16,7 +17,7 @@ const pragmas = "_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)"
 
 // PathFor returns <addonDir>/config/sna.db, creating the config dir.
 func PathFor(addonDir string) string {
-	dir := filepath.Join(addonDir, "config")
+	dir := env.ConfigDir(addonDir)
 	_ = os.MkdirAll(dir, 0o755)
 	return filepath.Join(dir, "sna.db")
 }

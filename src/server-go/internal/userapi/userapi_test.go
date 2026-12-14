@@ -73,6 +73,18 @@ func assertJSON(t *testing.T, w *httptest.ResponseRecorder, code int, want strin
 	}
 }
 
+// assertBody checks the body byte for byte: the UI shows error bodies
+// verbatim, so their field order must match the TS server's.
+func assertBody(t *testing.T, w *httptest.ResponseRecorder, code int, want string) {
+	t.Helper()
+	if w.Code != code {
+		t.Fatalf("status = %d, want %d (body %q)", w.Code, code, w.Body)
+	}
+	if got := w.Body.String(); got != want+"\n" {
+		t.Fatalf("body = %q, want %q", got, want+"\n")
+	}
+}
+
 const newUserBody = `{"username":"bob","preferredLanguage":"en","preferredResolutions":["720P"],"password":"bob-pass"}`
 
 func TestListAdminOnly(t *testing.T) {
@@ -119,7 +131,7 @@ func TestCreate(t *testing.T) {
 		t.Fatalf("create = %d %s", w.Code, w.Body)
 	}
 	w = e.do("POST", "/api/users", newUserBody, admin)
-	assertJSON(t, w, 400, `{"success":false,"message":"Username is already taken."}`)
+	assertBody(t, w, 400, `{"success":false,"message":"Username is already taken."}`)
 	w = e.do("POST", "/api/users", `{"username":"x","preferredLanguage":"en","preferredResolutions":["720P"]}`, admin)
 	if w.Code != 400 || w.Body.String() != "Password is required" {
 		t.Fatalf("validate = %d %q", w.Code, w.Body)
@@ -185,12 +197,12 @@ func TestUpdate(t *testing.T) {
 	if w := e.do("PUT", "/api/users/999", `{}`, admin); w.Code != 400 {
 		t.Fatalf("validate-first = %d", w.Code)
 	}
-	assertJSON(t, e.do("PUT", "/api/users/999", profileBody, admin), 404, `{"message":"User not found"}`)
+	assertBody(t, e.do("PUT", "/api/users/999", profileBody, admin), 404, `{"message":"User not found"}`)
 }
 
 func TestNonNumericUserID(t *testing.T) {
 	e := setup(t)
-	assertJSON(t, e.do("PUT", "/api/users/abc", profileBody, e.adminCookie(t)), 404, `{"message":"User not found"}`)
+	assertBody(t, e.do("PUT", "/api/users/abc", profileBody, e.adminCookie(t)), 404, `{"message":"User not found"}`)
 }
 
 func TestUpdatePassword(t *testing.T) {
@@ -205,7 +217,7 @@ func TestUpdatePassword(t *testing.T) {
 	if w.Code != 400 || w.Body.String() != "Password is required" {
 		t.Fatalf("empty = %d %q", w.Code, w.Body)
 	}
-	assertJSON(t, e.do("PUT", "/api/users/999/password", `{"password":"x"}`, admin), 404, `{"message":"User not found"}`)
+	assertBody(t, e.do("PUT", "/api/users/999/password", `{"password":"x"}`, admin), 404, `{"message":"User not found"}`)
 }
 
 func TestRotateToken(t *testing.T) {
@@ -216,7 +228,7 @@ func TestRotateToken(t *testing.T) {
 	if w.Code != 200 || len(b.APIToken) != 32 {
 		t.Fatalf("rotate = %d %s", w.Code, w.Body)
 	}
-	assertJSON(t, e.do("PUT", "/api/users/999/token", "", e.adminCookie(t)), 404, `{"message":"User not found"}`)
+	assertBody(t, e.do("PUT", "/api/users/999/token", "", e.adminCookie(t)), 404, `{"message":"User not found"}`)
 }
 
 func TestDelete(t *testing.T) {
@@ -225,8 +237,8 @@ func TestDelete(t *testing.T) {
 	if w := e.do("DELETE", "/api/users/2", "", aliceToken); w.Code != 403 {
 		t.Fatalf("alice = %d", w.Code)
 	}
-	assertJSON(t, e.do("DELETE", "/api/users/999", "", admin), 404, `{"message":"User not found"}`)
-	assertJSON(t, e.do("DELETE", "/api/users/1", "", admin), 400, `{"message":"Cannot delete an admin user."}`)
+	assertBody(t, e.do("DELETE", "/api/users/999", "", admin), 404, `{"message":"User not found"}`)
+	assertBody(t, e.do("DELETE", "/api/users/1", "", admin), 400, `{"message":"Cannot delete an admin user."}`)
 	assertJSON(t, e.do("DELETE", "/api/users/2", "", admin), 200, `{"message":"User deleted successfully"}`)
 }
 

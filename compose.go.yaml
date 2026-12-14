@@ -1,0 +1,36 @@
+# The Go server image. It uses the same volume names as compose.yaml, so run
+# only one of the two at a time. Switching: see src/server-go/README.md.
+services:
+  stremio-ncore-addon:
+    build:
+      context: .
+      dockerfile: src/server-go/Dockerfile
+    image: stremio-ncore-addon-go:local
+    env_file: .env
+    environment:
+      # Must stay /addon, the path the volumes below are mounted to.
+      # Overrides ADDON_DIR from .env, which would otherwise point at a relative path inside the image.
+      ADDON_DIR: /addon
+    ports:
+      - target: 3000 # HTTP
+        published: 3000
+        protocol: tcp
+      - target: 3443 # HTTPS
+        published: 3443
+        protocol: tcp
+      # The app listens on TORRENT_PORT inside the container (default 6881).
+      # Publish it on host port 42069 for seeding.
+      - target: 6881
+        published: 42069
+        protocol: tcp
+      - target: 6881
+        published: 42069
+        protocol: udp
+    volumes:
+      - addon-data:/addon # config + torrents
+      # Host directory for downloads. Set DOWNLOADS_HOST_DIR, e.g. in .env, to use another location.
+      - ${DOWNLOADS_HOST_DIR:-./downloads}:/addon/downloads
+    restart: unless-stopped
+
+volumes:
+  addon-data:
