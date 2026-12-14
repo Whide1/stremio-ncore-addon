@@ -13,7 +13,7 @@ const goRoutes = [
 
 /**
  * Client-only build for the Go server, which embeds the output
- * (src/server-go/internal/web). `pnpm build` still builds the client with
+ * (server/internal/web). `pnpm build` still builds the client with
  * the TS server through vite.config.ts.
  */
 export default defineConfig({
@@ -22,7 +22,7 @@ export default defineConfig({
     tsconfigPaths: true,
   },
   build: {
-    outDir: '../server-go/internal/web/dist',
+    outDir: '../../server/internal/web/dist',
     emptyOutDir: true,
   },
   server: {
