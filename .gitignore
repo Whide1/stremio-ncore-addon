@@ -22,3 +22,6 @@ addon_dir.pnpm-store
 !src/server-go/internal/web/dist/
 src/server-go/internal/web/dist/*
 !src/server-go/internal/web/dist/.gitkeep
+
+# The Go server's local ADDON_DIR suggested in src/server-go/README.md.
+src/server-go/addon-dev

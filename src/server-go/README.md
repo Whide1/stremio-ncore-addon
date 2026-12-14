@@ -49,10 +49,15 @@ cannot be opened by the TS server.
 Run these from `src/server-go`:
 
 ```sh
-go run .              # needs NCORE_USERNAME and NCORE_PASSWORD
+ADDON_DIR=./addon-dev go run .   # also needs NCORE_USERNAME and NCORE_PASSWORD
 go test -race ./...
 go vet ./...
 ```
+
+`ADDON_DIR` (the database and downloads) defaults to `/addon`, the Docker volume, which
+a normal user usually cannot create. Outside Docker, set it to a directory you can
+write to, as above; the server creates it if it is missing. The `go run .` commands
+below assume it is set.
 
 ## Frontend
 

@@ -25,8 +25,13 @@ const downloadsHint = "if it is a bind mount (DOWNLOADS_HOST_DIR in compose), ru
 // CheckWritable reports whether the server can write to dir and to each of
 // its subdirectories the server writes to that already exist (the database's
 // directory and the downloads directory). Missing subdirectories are created
-// later by the server; dir itself was checked for that.
+// later by the server; dir itself is created first if it is missing, so a
+// fresh run outside Docker works, and a failure to create it is reported as
+// not writable.
 func CheckWritable(dir string) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return notWritable(dir, dir, err)
+	}
 	for _, d := range []string{dir, ConfigDir(dir), DownloadsDirFor(dir)} {
 		if d != dir {
 			if _, err := os.Stat(d); os.IsNotExist(err) {
@@ -34,14 +39,20 @@ func CheckWritable(dir string) error {
 			}
 		}
 		if err := probeWrite(d); err != nil {
-			hint := ownershipHint
-			if d == DownloadsDirFor(dir) {
-				hint += "; " + downloadsHint
-			}
-			return fmt.Errorf("directory %s is not writable by uid %d: %w; %s", d, os.Geteuid(), err, hint)
+			return notWritable(dir, d, err)
 		}
 	}
 	return nil
+}
+
+// notWritable builds the error for d, a directory under addonDir (or
+// addonDir itself), with the fix hint that applies to it.
+func notWritable(addonDir, d string, err error) error {
+	hint := ownershipHint
+	if d == DownloadsDirFor(addonDir) {
+		hint += "; " + downloadsHint
+	}
+	return fmt.Errorf("directory %s is not writable by uid %d: %w; %s", d, os.Geteuid(), err, hint)
 }
 
 // probeWrite creates and removes a temporary file in dir.

@@ -53,6 +53,32 @@ func TestCheckWritableMissingSubdirs(t *testing.T) {
 	}
 }
 
+func TestCheckWritableCreatesMissingAddonDir(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "new", "addon")
+	if err := CheckWritable(dir); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+		t.Fatalf("addon dir not created: %v", err)
+	}
+}
+
+func TestCheckWritableUncreatableAddonDir(t *testing.T) {
+	skipIfRoot(t)
+	parent := t.TempDir()
+	readOnly(t, parent)
+	dir := filepath.Join(parent, "addon")
+	err := CheckWritable(dir)
+	if err == nil {
+		t.Fatal("expected an error")
+	}
+	for _, want := range []string{dir, "not writable", "65532"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not contain %q", err, want)
+		}
+	}
+}
+
 func TestCheckWritableReadOnlyRoot(t *testing.T) {
 	skipIfRoot(t)
 	dir := t.TempDir()
