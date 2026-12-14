@@ -8,7 +8,8 @@
 FROM --platform=$BUILDPLATFORM node:26-trixie-slim AS client
 WORKDIR /app
 
-RUN npm install -g pnpm
+# The packageManager version from package.json.
+RUN npm install -g pnpm@11.5.1
 
 # .pnpmfile.cjs is recorded in pnpm-lock.yaml, so the frozen install needs it.
 COPY package.json pnpm-lock.yaml .npmrc pnpm-workspace.yaml .pnpmfile.cjs ./

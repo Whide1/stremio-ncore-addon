@@ -80,7 +80,29 @@ func TestCheckWritableReadOnlyDownloads(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected an error")
 	}
-	if !strings.Contains(err.Error(), downloads) {
-		t.Errorf("error %q does not name %q", err, downloads)
+	for _, want := range []string{downloads, "65532", "bind mount", "sudo chown -R 65532:65532 <host downloads dir>"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not contain %q", err, want)
+		}
+	}
+}
+
+func TestCheckWritableReadOnlyConfigHasNoBindMountHint(t *testing.T) {
+	skipIfRoot(t)
+	dir := t.TempDir()
+	config := ConfigDir(dir)
+	if err := os.Mkdir(config, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	readOnly(t, config)
+	err := CheckWritable(dir)
+	if err == nil {
+		t.Fatal("expected an error")
+	}
+	if !strings.Contains(err.Error(), config) || !strings.Contains(err.Error(), "busybox chown -R 65532:65532 /addon") {
+		t.Errorf("error %q lacks the directory or the volume hint", err)
+	}
+	if strings.Contains(err.Error(), "bind mount") {
+		t.Errorf("error %q has the bind-mount hint for the config dir", err)
 	}
 }

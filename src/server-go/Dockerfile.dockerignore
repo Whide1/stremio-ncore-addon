@@ -1,9 +1,9 @@
 # Build context filter for src/server-go/Dockerfile (context: the repo root).
-node_modules
+**/node_modules
 dist
 coverage
 downloads
-.env*
+**/.env*
 **/testdata
 **/*_test.go
 src/server-go/internal/web/dist/*

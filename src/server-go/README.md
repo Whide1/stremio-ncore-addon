@@ -138,9 +138,13 @@ docker run -p 3000:3000 -p 3443:3443 -p 6881:6881/tcp -p 6881:6881/udp \
   -e NCORE_USERNAME=... -e NCORE_PASSWORD=... stremio-ncore-addon-go
 ```
 
-Or with Compose, which reads `.env` like `compose.yaml` does:
+Or with Compose, which reads `.env` like `compose.yaml` does. Compose bind-mounts the
+downloads directory from the host (`DOWNLOADS_HOST_DIR`, `./downloads` by default), and
+Docker creates a missing one as root, which uid 65532 cannot write to. On a new install,
+create it for uid 65532 first:
 
 ```sh
+mkdir -p downloads && sudo chown 65532:65532 downloads   # or your DOWNLOADS_HOST_DIR
 docker compose -f compose.go.yaml up -d --build
 ```
 

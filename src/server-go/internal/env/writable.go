@@ -17,6 +17,11 @@ func DownloadsDirFor(addonDir string) string { return filepath.Join(addonDir, "d
 // by the root TypeScript image.
 const ownershipHint = "the Go image runs as uid 65532 (nonroot); if this volume was created by the TypeScript image, run: docker run --rm -v <volume>:/addon busybox chown -R 65532:65532 /addon"
 
+// downloadsHint is added for the downloads directory, which compose.yaml and
+// compose.go.yaml bind-mount from the host: chowning the volume does not
+// reach it.
+const downloadsHint = "if it is a bind mount (DOWNLOADS_HOST_DIR in compose), run on the host: sudo chown -R 65532:65532 <host downloads dir>"
+
 // CheckWritable reports whether the server can write to dir and to each of
 // its subdirectories the server writes to that already exist (the database's
 // directory and the downloads directory). Missing subdirectories are created
@@ -29,7 +34,11 @@ func CheckWritable(dir string) error {
 			}
 		}
 		if err := probeWrite(d); err != nil {
-			return fmt.Errorf("directory %s is not writable by uid %d: %w; %s", d, os.Geteuid(), err, ownershipHint)
+			hint := ownershipHint
+			if d == DownloadsDirFor(dir) {
+				hint += "; " + downloadsHint
+			}
+			return fmt.Errorf("directory %s is not writable by uid %d: %w; %s", d, os.Geteuid(), err, hint)
 		}
 	}
 	return nil
