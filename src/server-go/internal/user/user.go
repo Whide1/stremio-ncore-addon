@@ -28,6 +28,7 @@ func (l Language) Valid() bool { return l == LanguageEN || l == LanguageHU }
 type Resolution string
 
 const (
+	R360P  Resolution = "360P"
 	R480P  Resolution = "480P"
 	R540P  Resolution = "540P"
 	R576P  Resolution = "576P"
@@ -36,7 +37,7 @@ const (
 	R2160P Resolution = "2160P"
 )
 
-var Resolutions = []Resolution{R480P, R540P, R576P, R720P, R1080P, R2160P}
+var Resolutions = []Resolution{R360P, R480P, R540P, R576P, R720P, R1080P, R2160P}
 
 func (r Resolution) Valid() bool {
 	for _, v := range Resolutions {
