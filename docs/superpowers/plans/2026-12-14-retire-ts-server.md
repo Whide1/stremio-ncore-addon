@@ -9,6 +9,7 @@
 **Tech Stack:** Go 1.27.5 with chi and `net/http/httputil.ReverseProxy`; pnpm 11 and Vite 8; `nginxinc/nginx-unprivileged` (alpine); Docker Compose; `docker buildx bake`.
 
 **Spec:** the user's request of 2026-12-14 in this conversation, which has no spec document:
+
 - "clean up the old typescript server";
 - "server-go should be in the project root" as `server/`;
 - "everything related to the client should go under the client/ folder";
@@ -16,6 +17,7 @@
 - "within the root of the project there should be one docker compose to handle starting it".
 
 It also includes the user's answers:
+
 - the Go server stays the entry point and proxies SPA paths to the client container;
 - the Go module goes in `server/`.
 
@@ -60,6 +62,7 @@ It also includes the user's answers:
 ### Task 1: Move the Go module to `server/`
 
 **Files:**
+
 - Move: `src/server-go/` → `server/` (with `git mv`)
 - Modify: every `*.go` import path; `server/go.mod`; `server/internal/static/static_test.go` (now compares against `../../../src/client/public` until Task 3 moves it); `server/README.md` path mentions; `vite.client.config.ts` (`outDir`); `package.json` (`api:types`, `build:client`); `.gitignore`; `server/Dockerfile` and `server/Dockerfile.dockerignore` (paths only, still built from the repo root); `compose.go.yaml`; `.github/workflows/ci.yml`; `CLAUDE.md` paths
 
@@ -74,6 +77,7 @@ It also includes the user's answers:
 ### Task 2: Delete the TypeScript server
 
 **Files:**
+
 - Delete:
   - `src/server/`, `vite.config.ts`, `drizzle.config.ts`, the root `Dockerfile`, the root `.dockerignore` and `compose.yaml` (the TS image; Task 4 writes the new one);
   - `server/scripts/compare-streams.sh` and the README's "Parity check" section, since there is nothing left to compare against;
@@ -108,6 +112,7 @@ It also includes the user's answers:
 ### Task 3: Move the client and its tooling to `client/`
 
 **Files:**
+
 - Move (with `git mv`):
   - `src/client/*` → `client/src/`;
   - `package.json`, `pnpm-lock.yaml`, `.npmrc`, `pnpm-workspace.yaml`, `.pnpmfile.cjs` and `patches/` (if kept) → `client/`;
@@ -135,6 +140,7 @@ It also includes the user's answers:
 ### Task 4: Separate images, the Go reverse proxy, one compose file
 
 **Files:**
+
 - Replace `server/internal/web/` (the embed, `dist/.gitkeep` and its tests) with a proxy:
   - `server/internal/web/web.go`: `func Handler(clientURL *url.URL, logger *slog.Logger) http.Handler`, where a nil URL gives the 503 handler;
   - `server/internal/web/web_test.go`.
@@ -157,6 +163,7 @@ It also includes the user's answers:
   - `.github/workflows/ci.yml`: the `docker-go` job becomes `docker`, which builds both images through bake with `push: false` and the GHA cache, and adds a `docker compose config -q` step.
 
 **Interfaces:**
+
 - Produces: `web.Handler(clientURL *url.URL, logger *slog.Logger) http.Handler`, and env `ClientURL *url.URL` (nil when unset).
 
 - [ ] **Step 1: Write the failing tests** in `server/internal/web/web_test.go`, each against an `httptest.Server` backend that records the requests it receives:
@@ -174,6 +181,7 @@ It also includes the user's answers:
   - `ErrorHandler`: write 502 `web UI unavailable` and log `Warn` with the error.
 
   Wire `main.go` to `web.Handler(cfg.ClientURL, logger)`.
+
 - [ ] **Step 4:** Run `go test -race ./...`, `go vet ./...` and `gofmt -l .`; all must pass or be empty.
 - [ ] **Step 5: Docker files.**
   - `client/Dockerfile`:
@@ -208,6 +216,7 @@ It also includes the user's answers:
   - `/api/config/is-configured` gives 200 JSON.
 
   Then run `docker compose -p sna-smoke stop client` and confirm `/settings` gives 502 while `/api/config/is-configured` still gives 200. Finally run `docker compose -p sna-smoke down -v`, which removes only this project's own volume.
+
 - [ ] **Step 7: Verify:**
   - in `client/`: `pnpm check`, `pnpm knip`, `pnpm test` and `pnpm build` pass;
   - `docker buildx bake --file docker-bake.hcl --set '*.platform=linux/amd64'` builds both images.
@@ -216,6 +225,7 @@ It also includes the user's answers:
 ### Task 5: Docs
 
 **Files:**
+
 - `README.md`: a short "Development" section pointing to `server/README.md` and `client/` commands, and an "Upgrading from 0.10" section.
 - `server/README.md`:
   - Commands, with `CLIENT_URL` explained.
