@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "release": "docker buildx bake --file ../docker-bake.hcl --push",
+    "release": "cd .. && docker buildx bake --push",
     "typecheck": "tsc --noEmit --project tsconfig.app.json && tsc --noEmit --project tsconfig.test.json",
     "check": "pnpm fmt:check && pnpm lint:check && pnpm typecheck",
     "fmt:fix": "oxfmt",
