@@ -48,15 +48,15 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version-file: src/server-go/go.mod
+          go-version-file: server/go.mod
       - name: Check formatting with gofmt
-        working-directory: src/server-go
+        working-directory: server
         run: test -z "$(gofmt -l .)"
       - name: Vet
-        working-directory: src/server-go
+        working-directory: server
         run: go vet ./...
       - name: Run tests
-        working-directory: src/server-go
+        working-directory: server
         run: go test -race ./...
   docker-go:
     name: Go Docker image
@@ -70,7 +70,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: src/server-go/Dockerfile
+          file: server/Dockerfile
           push: false
           cache-from: type=gha
           cache-to: type=gha,mode=max

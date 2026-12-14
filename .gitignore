@@ -19,9 +19,9 @@ addon_dir.pnpm-store
 
 # The Go server's embedded client build (pnpm build:client). The directory is
 # re-included past the "dist" rule above so its .gitkeep is tracked.
-!src/server-go/internal/web/dist/
-src/server-go/internal/web/dist/*
-!src/server-go/internal/web/dist/.gitkeep
+!server/internal/web/dist/
+server/internal/web/dist/*
+!server/internal/web/dist/.gitkeep
 
-# The Go server's local ADDON_DIR suggested in src/server-go/README.md.
-src/server-go/addon-dev
+# The Go server's local ADDON_DIR suggested in server/README.md.
+server/addon-dev

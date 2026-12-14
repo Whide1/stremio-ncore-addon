@@ -1,10 +1,10 @@
 # The Go server image. It uses the same volume names as compose.yaml, so run
-# only one of the two at a time. Switching: see src/server-go/README.md.
+# only one of the two at a time. Switching: see server/README.md.
 services:
   stremio-ncore-addon:
     build:
       context: .
-      dockerfile: src/server-go/Dockerfile
+      dockerfile: server/Dockerfile
     image: stremio-ncore-addon-go:local
     env_file: .env
     environment:

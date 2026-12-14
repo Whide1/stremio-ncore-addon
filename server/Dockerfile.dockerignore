@@ -1,0 +1,11 @@
+# Build context filter for server/Dockerfile (context: the repo root).
+.git
+**/node_modules
+dist
+coverage
+downloads
+**/.env*
+**/testdata
+**/*_test.go
+server/internal/web/dist/*
+server/addon-dev

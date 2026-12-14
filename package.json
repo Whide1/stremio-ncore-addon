@@ -6,7 +6,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit --project tsconfig.app.json && tsc --noEmit --project tsconfig.test.json",
     "build": "vite build",
-    "build:client": "vite build --config vite.client.config.ts && touch src/server-go/internal/web/dist/.gitkeep",
+    "build:client": "vite build --config vite.client.config.ts && touch server/internal/web/dist/.gitkeep",
     "dev": "NODE_ENV=development node --import tsx/esm --env-file .env src/server/index.ts",
     "dev:go": "vite --config vite.client.config.ts",
     "preview": "NODE_ENV=production node --env-file .env --enable-source-maps dist/server.js",
@@ -26,7 +26,7 @@
     "knip": "knip",
     "studio": "source .env && drizzle-kit studio",
     "migration:generate": "source .env && drizzle-kit generate",
-    "api:types": "openapi-typescript src/server-go/openapi.yaml -o src/client/integrations/api/schema.gen.ts"
+    "api:types": "openapi-typescript server/openapi.yaml -o src/client/integrations/api/schema.gen.ts"
   },
   "dependencies": {
     "@ctrl/torrent-file": "^4.5.2",
