@@ -3,4 +3,3 @@
 **/testdata
 addon-dev
 .env*
-internal/web/dist

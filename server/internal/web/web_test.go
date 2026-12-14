@@ -2,8 +2,10 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -152,5 +154,70 @@ func TestNotConfigured(t *testing.T) {
 
 	if rec.Code != http.StatusServiceUnavailable || rec.Body.String() != "web UI not configured: set CLIENT_URL" {
 		t.Errorf("got %d %q", rec.Code, rec.Body)
+	}
+}
+
+func TestProxyLoopDetected(t *testing.T) {
+	var logs bytes.Buffer
+	var h http.Handler
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	h = handlerFor(t, srv.URL, &logs)
+
+	rec := serve(h, httptest.NewRequest(http.MethodGet, "/some/page", nil))
+	if rec.Code != http.StatusLoopDetected {
+		t.Fatalf("status = %d, want 508", rec.Code)
+	}
+	if got, want := rec.Body.String(), "web UI misconfigured: CLIENT_URL points at this server"; got != want {
+		t.Fatalf("body = %q, want %q", got, want)
+	}
+}
+
+func TestProxyResponseHeaderTimeout(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() { <-done; _ = c.Close() }()
+		}
+	}()
+	t.Cleanup(func() { close(done); _ = ln.Close() })
+
+	old := responseHeaderTimeout
+	responseHeaderTimeout = 100 * time.Millisecond
+	t.Cleanup(func() { responseHeaderTimeout = old })
+
+	h := handlerFor(t, "http://"+ln.Addr().String(), io.Discard)
+	start := time.Now()
+	rec := serve(h, httptest.NewRequest(http.MethodGet, "/", nil))
+	if rec.Code != http.StatusBadGateway || rec.Body.String() != "web UI unavailable" {
+		t.Fatalf("got %d %q, want 502 web UI unavailable", rec.Code, rec.Body.String())
+	}
+	if d := time.Since(start); d > 2*time.Second {
+		t.Fatalf("took %v, want within the header timeout", d)
+	}
+}
+
+func TestProxyCancelledRequestNotLogged(t *testing.T) {
+	b := newBackend(t)
+	var logs bytes.Buffer
+	h := handlerFor(t, b.URL, &logs)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	rec := serve(h, httptest.NewRequest(http.MethodGet, "/", nil).WithContext(ctx))
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("status = %d, want 502", rec.Code)
+	}
+	if logs.Len() != 0 {
+		t.Fatalf("cancelled request was logged: %s", logs.String())
 	}
 }

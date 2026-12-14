@@ -3,6 +3,8 @@
 package web
 
 import (
+	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
@@ -13,9 +15,14 @@ import (
 )
 
 const (
-	dialTimeout           = 2 * time.Second
-	responseHeaderTimeout = 5 * time.Second
+	dialTimeout = 2 * time.Second
+	// loopHeader marks requests this proxy forwards, so a CLIENT_URL that
+	// points back at the server is answered instead of proxied forever.
+	loopHeader = "X-Stremio-Ncore-Proxy"
 )
+
+// responseHeaderTimeout is a variable so tests can shorten it.
+var responseHeaderTimeout = 5 * time.Second
 
 // Handler proxies GET and HEAD requests to clientURL (other methods get
 // 405). The Cookie and Authorization request headers are not forwarded, so
@@ -30,6 +37,8 @@ func Handler(clientURL *url.URL, logger *slog.Logger) http.Handler {
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.DialContext = (&net.Dialer{Timeout: dialTimeout, KeepAlive: 30 * time.Second}).DialContext
+	transport.Proxy = nil // HTTP_PROXY and friends must not capture web UI traffic
+	transport.TLSHandshakeTimeout = dialTimeout
 	transport.ResponseHeaderTimeout = responseHeaderTimeout
 
 	proxy := &httputil.ReverseProxy{
@@ -37,9 +46,14 @@ func Handler(clientURL *url.URL, logger *slog.Logger) http.Handler {
 			r.SetURL(clientURL)
 			r.Out.Header.Del("Cookie")
 			r.Out.Header.Del("Authorization")
+			r.Out.Header.Set(loopHeader, "1")
 		},
 		Transport: transport,
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+			if errors.Is(err, context.Canceled) { // the client went away; not an outage
+				plain(w, "web UI unavailable", http.StatusBadGateway)
+				return
+			}
 			logger.Warn("Web UI unavailable", "method", r.Method, "path", r.URL.Path, "error", err)
 			plain(w, "web UI unavailable", http.StatusBadGateway)
 		},
@@ -48,6 +62,11 @@ func Handler(clientURL *url.URL, logger *slog.Logger) http.Handler {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
 			plain(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
+			return
+		}
+		if r.Header.Get(loopHeader) != "" {
+			logger.Warn("Web UI proxy loop: CLIENT_URL points at this server", "method", r.Method, "path", r.URL.Path)
+			plain(w, "web UI misconfigured: CLIENT_URL points at this server", http.StatusLoopDetected)
 			return
 		}
 		proxy.ServeHTTP(w, r)
