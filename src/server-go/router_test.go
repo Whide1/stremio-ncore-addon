@@ -226,14 +226,15 @@ func (f fixedNcore) Download(context.Context, string) ([]byte, *torrentfile.Deta
 	return f.file, d, err
 }
 
-func TestTorrentsJSONShape(t *testing.T) {
-	// A one-file torrent whose data is already on disk.
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "movie.mkv"), make([]byte, 32<<10), 0o644); err != nil {
+// buildTorrent writes a one-file torrent's data (size bytes) into dir and
+// returns the .torrent file and its info hash.
+func buildTorrent(t *testing.T, dir, name string, size int) ([]byte, string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, name), make([]byte, size), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	info := metainfo.Info{PieceLength: 16 << 10}
-	if err := info.BuildFromFilePath(filepath.Join(dir, "movie.mkv")); err != nil {
+	if err := info.BuildFromFilePath(filepath.Join(dir, name)); err != nil {
 		t.Fatal(err)
 	}
 	ib, err := bencode.Marshal(info)
@@ -245,10 +246,14 @@ func TestTorrentsJSONShape(t *testing.T) {
 	if err := mi.Write(&buf); err != nil {
 		t.Fatal(err)
 	}
-	infoHash := mi.HashInfoBytes().HexString()
+	return buf.Bytes(), mi.HashInfoBytes().HexString()
+}
 
-	d := dbtest.Fixture(t)
-	store := &torrentstore.Store{DB: d, Ncore: fixedNcore{buf.Bytes()}, DownloadsDir: dir}
+// engineStore returns a torrent store on d with a test engine (no network)
+// downloading into dir.
+func engineStore(t *testing.T, d *sql.DB, dir string, nc torrentstore.NcoreSource) *torrentstore.Store {
+	t.Helper()
+	store := &torrentstore.Store{DB: d, Ncore: nc, DownloadsDir: dir}
 	engine, err := torrentengine.New(torrentengine.Config{
 		DownloadsDir: dir, PreloadTorrent: 2, PreloadFile: 2,
 		OnBitfield: store.SaveBitfield,
@@ -260,12 +265,13 @@ func TestTorrentsJSONShape(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = engine.Close() })
 	store.Engine = engine
-	if _, err := store.GetOrAdd(context.Background(), 1, "tt1", media.Movie, "1", infoHash); err != nil {
-		t.Fatal(err)
-	}
+	return store
+}
 
+// torrentsRouter is fixtureRouter with a torrent store.
+func torrentsRouter(d *sql.DB, store *torrentstore.Store) http.Handler {
 	users := &user.Store{DB: d}
-	h := newRouter(Deps{
+	return newRouter(Deps{
 		Auth:     &auth.Auth{Users: users, Sessions: &auth.Sessions{DB: d}},
 		Users:    users,
 		Config:   &config.Store{DB: d, Users: users, HTTPSPort: 3443, LocalIPHostname: "local-ip.medicmobile.org"},
@@ -274,6 +280,20 @@ func TestTorrentsJSONShape(t *testing.T) {
 		Cinemeta: &stream.Cinemeta{BaseURL: "http://127.0.0.1:1"},
 		Torrents: store,
 	})
+}
+
+func TestTorrentsJSONShape(t *testing.T) {
+	// A one-file torrent whose data is already on disk.
+	dir := t.TempDir()
+	file, infoHash := buildTorrent(t, dir, "movie.mkv", 32<<10)
+
+	d := dbtest.Fixture(t)
+	store := engineStore(t, d, dir, fixedNcore{file})
+	if _, err := store.GetOrAdd(context.Background(), 1, "tt1", media.Movie, "1", infoHash); err != nil {
+		t.Fatal(err)
+	}
+
+	h := torrentsRouter(d, store)
 	do := func(method, path string, cookie *http.Cookie) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, nil)
 		if cookie != nil {

@@ -1,0 +1,705 @@
+openapi: 3.1.1
+info:
+  title: stremio-ncore-addon client API
+  version: 1.0.0
+  description: >
+    The JSON API the web client calls. Stremio-facing routes (manifest, stream
+    list, play) and GET /api/config/issues are deliberately left out.
+    Errors are sent as text/plain (often an empty body), except where an
+    operation lists an application/json error body.
+servers:
+  - url: /
+security: []
+tags:
+  - name: config
+  - name: auth
+  - name: users
+  - name: torrents
+paths:
+  /api/config/is-configured:
+    get:
+      operationId: getIsConfigured
+      tags: [config]
+      responses:
+        '200':
+          description: Whether setup has been completed.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [isConfigured]
+                properties:
+                  isConfigured:
+                    type: boolean
+        '500':
+          $ref: '#/components/responses/TextError'
+  /api/config:
+    get:
+      operationId: getConfig
+      tags: [config]
+      security:
+        - session: []
+      responses:
+        '200':
+          description: The configuration.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Configuration'
+        '401':
+          $ref: '#/components/responses/TextError'
+        '404':
+          $ref: '#/components/responses/TextError'
+        '500':
+          $ref: '#/components/responses/TextError'
+    post:
+      operationId: createConfig
+      tags: [config]
+      description: First-run setup. Saves the configuration and creates the admin user.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateConfigRequest'
+      responses:
+        '201':
+          description: Setup completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '400':
+          $ref: '#/components/responses/TextError'
+        '500':
+          $ref: '#/components/responses/TextError'
+    put:
+      operationId: updateConfig
+      tags: [config]
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateConfigRequest'
+      responses:
+        '200':
+          description: The updated configuration.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Configuration'
+        '400':
+          $ref: '#/components/responses/TextError'
+        '401':
+          $ref: '#/components/responses/TextError'
+        '403':
+          $ref: '#/components/responses/TextError'
+        '404':
+          $ref: '#/components/responses/TextError'
+        '500':
+          $ref: '#/components/responses/TextError'
+  /api/login:
+    post:
+      operationId: login
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginCredentials'
+      responses:
+        '200':
+          description: Logged in. Sets the session cookie; the body is empty.
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/TextError'
+        '401':
+          $ref: '#/components/responses/TextError'
+        '500':
+          $ref: '#/components/responses/TextError'
+  /api/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      security:
+        - session: []
+      responses:
+        '204':
+          description: Logged out. Clears the session cookie.
+        '401':
+          $ref: '#/components/responses/TextError'
+        '500':
+          $ref: '#/components/responses/TextError'
+  /api/users:
+    get:
+      operationId: listUsers
+      tags: [users]
+      security:
+        - session: []
+      responses:
+        '200':
+          description: All users.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/TextError'
+        '403':
+          $ref: '#/components/responses/TextError'
+        '500':
+          $ref: '#/components/responses/TextError'
+    post:
+      operationId: createUser
+      tags: [users]
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUserRequest'
+      responses:
+        '201':
+          description: The created user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          description: Invalid body (text), or the username is taken (JSON).
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/Error'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/TextError'
+        '403':
+          $ref: '#/components/responses/TextError'
+        '500':
+          $ref: '#/components/responses/TextError'
+  /api/users/me:
+    get:
+      operationId: getMe
+      tags: [users]
+      security:
+        - session: []
+      responses:
+        '200':
+          description: The logged-in user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/TextError'
+        '500':
+          $ref: '#/components/responses/TextError'
+  /api/users/{userId}:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    put:
+      operationId: updateUser
+      tags: [users]
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserRequest'
+      responses:
+        '200':
+          description: The updated user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/TextError'
+        '401':
+          $ref: '#/components/responses/TextError'
+        '403':
+          $ref: '#/components/responses/TextError'
+        '404':
+          $ref: '#/components/responses/JSONError'
+        '500':
+          $ref: '#/components/responses/TextError'
+    delete:
+      operationId: deleteUser
+      tags: [users]
+      security:
+        - session: []
+      responses:
+        '200':
+          description: The user was deleted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '400':
+          $ref: '#/components/responses/JSONError'
+        '401':
+          $ref: '#/components/responses/TextError'
+        '403':
+          $ref: '#/components/responses/TextError'
+        '404':
+          $ref: '#/components/responses/JSONError'
+        '500':
+          $ref: '#/components/responses/TextError'
+  /api/users/{userId}/password:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    put:
+      operationId: updatePassword
+      tags: [users]
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePasswordRequest'
+      responses:
+        '200':
+          description: The password was changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '400':
+          $ref: '#/components/responses/TextError'
+        '401':
+          $ref: '#/components/responses/TextError'
+        '403':
+          $ref: '#/components/responses/TextError'
+        '404':
+          $ref: '#/components/responses/JSONError'
+        '500':
+          $ref: '#/components/responses/TextError'
+  /api/users/{userId}/token:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    put:
+      operationId: regenerateToken
+      tags: [users]
+      security:
+        - session: []
+      responses:
+        '200':
+          description: The user's new API token.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [apiToken]
+                properties:
+                  apiToken:
+                    type: string
+        '401':
+          $ref: '#/components/responses/TextError'
+        '403':
+          $ref: '#/components/responses/TextError'
+        '404':
+          $ref: '#/components/responses/JSONError'
+        '500':
+          $ref: '#/components/responses/TextError'
+  /api/torrents:
+    get:
+      operationId: listTorrents
+      tags: [torrents]
+      security:
+        - session: []
+      responses:
+        '200':
+          description: The torrents in the local client, or on TorBox in TorBox mode.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TorrentSummary'
+        '401':
+          $ref: '#/components/responses/TextError'
+        '403':
+          $ref: '#/components/responses/TextError'
+        '500':
+          $ref: '#/components/responses/TextError'
+  /api/torrents/unnecessary:
+    get:
+      operationId: listUnnecessaryTorrents
+      tags: [torrents]
+      security:
+        - session: []
+      responses:
+        '200':
+          description: Torrents the cleanup may delete. Always empty in TorBox mode.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UnnecessaryTorrent'
+        '401':
+          $ref: '#/components/responses/TextError'
+        '403':
+          $ref: '#/components/responses/TextError'
+        '500':
+          $ref: '#/components/responses/TextError'
+    delete:
+      operationId: deleteUnnecessaryTorrents
+      tags: [torrents]
+      security:
+        - session: []
+      responses:
+        '200':
+          description: What the cleanup deleted and what it failed to delete.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeleteUnnecessaryTorrentsResponse'
+        '401':
+          $ref: '#/components/responses/TextError'
+        '403':
+          $ref: '#/components/responses/TextError'
+        '500':
+          $ref: '#/components/responses/TextError'
+  /api/torrents/{infoHash}:
+    delete:
+      operationId: deleteTorrent
+      tags: [torrents]
+      security:
+        - session: []
+      parameters:
+        - name: infoHash
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The torrent and its files were deleted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '401':
+          $ref: '#/components/responses/TextError'
+        '403':
+          $ref: '#/components/responses/TextError'
+        '500':
+          $ref: '#/components/responses/TextError'
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: session
+      description: The session cookie set by POST /api/login.
+  parameters:
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema:
+        type: integer
+  responses:
+    TextError:
+      description: The error message as plain text. Status-only errors have an empty body.
+      content:
+        text/plain:
+          schema:
+            $ref: '#/components/schemas/Error'
+    JSONError:
+      description: The error message as a JSON object.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Error:
+      description: >
+        An error body: a plain-text message (possibly empty), or a JSON object
+        with a message. The client shows it to the user as text.
+      oneOf:
+        - type: string
+        - type: object
+          additionalProperties: false
+          required: [message]
+          properties:
+            message:
+              type: string
+            success:
+              const: false
+    Message:
+      type: object
+      additionalProperties: false
+      required: [message]
+      properties:
+        message:
+          type: string
+    UserRole:
+      type: string
+      enum: [admin, user]
+    Language:
+      type: string
+      enum: [en, hu]
+    Resolution:
+      type: string
+      enum: [480P, 540P, 576P, 720P, 1080P, 2160P]
+    DownloadTarget:
+      type: string
+      enum: [local, torbox]
+    User:
+      type: object
+      additionalProperties: false
+      required: [id, username, role, preferredLanguage, preferredResolutions, token]
+      properties:
+        id:
+          type: integer
+        username:
+          type: string
+        role:
+          $ref: '#/components/schemas/UserRole'
+        preferredLanguage:
+          $ref: '#/components/schemas/Language'
+        preferredResolutions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Resolution'
+        token:
+          type: string
+          description: The user's API token, used in the Stremio manifest URL.
+    Configuration:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - localIp
+        - remoteUrl
+        - deleteAfterHitnrun
+        - deleteAfterHitnrunCron
+        - downloadTarget
+        - localUrl
+        - hasTorboxApiKey
+      properties:
+        id:
+          type: integer
+        localIp:
+          type: string
+        remoteUrl:
+          type: [string, 'null']
+        deleteAfterHitnrun:
+          type: boolean
+        deleteAfterHitnrunCron:
+          type: string
+        downloadTarget:
+          $ref: '#/components/schemas/DownloadTarget'
+        localUrl:
+          type: string
+        hasTorboxApiKey:
+          type: boolean
+    DeleteAfterHitnrun:
+      type: object
+      additionalProperties: false
+      required: [enabled, cron]
+      properties:
+        enabled:
+          type: boolean
+        cron:
+          type: string
+    UpdateConfigRequest:
+      type: object
+      additionalProperties: false
+      required: [localIp, remoteUrl, deleteAfterHitnrun, downloadTarget, torboxApiKey]
+      properties:
+        localIp:
+          type: string
+        remoteUrl:
+          type: string
+          description: An http(s) URL, or empty for none.
+        deleteAfterHitnrun:
+          $ref: '#/components/schemas/DeleteAfterHitnrun'
+        downloadTarget:
+          $ref: '#/components/schemas/DownloadTarget'
+        torboxApiKey:
+          type: string
+          description: Empty means no new key (on update, the stored key is kept).
+    CreateConfigRequest:
+      type: object
+      additionalProperties: false
+      required:
+        [localIp, remoteUrl, deleteAfterHitnrun, downloadTarget, torboxApiKey, admin]
+      properties:
+        localIp:
+          type: string
+        remoteUrl:
+          type: string
+          description: An http(s) URL, or empty for none.
+        deleteAfterHitnrun:
+          $ref: '#/components/schemas/DeleteAfterHitnrun'
+        downloadTarget:
+          $ref: '#/components/schemas/DownloadTarget'
+        torboxApiKey:
+          type: string
+          description: Required (non-empty) when downloadTarget is torbox.
+        admin:
+          $ref: '#/components/schemas/CreateUserRequest'
+    CreateUserRequest:
+      type: object
+      additionalProperties: false
+      required: [username, password, preferredLanguage, preferredResolutions]
+      properties:
+        username:
+          type: string
+          minLength: 1
+        password:
+          type: string
+          minLength: 1
+        preferredLanguage:
+          $ref: '#/components/schemas/Language'
+        preferredResolutions:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/Resolution'
+    UpdateUserRequest:
+      type: object
+      additionalProperties: false
+      required: [username, preferredLanguage, preferredResolutions]
+      properties:
+        username:
+          type: string
+          minLength: 1
+        preferredLanguage:
+          $ref: '#/components/schemas/Language'
+        preferredResolutions:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/Resolution'
+    UpdatePasswordRequest:
+      type: object
+      additionalProperties: false
+      required: [password]
+      properties:
+        password:
+          type: string
+          minLength: 1
+    LoginCredentials:
+      type: object
+      additionalProperties: false
+      required: [username, password]
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+    TorrentFileSummary:
+      type: object
+      additionalProperties: false
+      required: [name, path, size, progress]
+      properties:
+        name:
+          type: string
+        path:
+          type: string
+        size:
+          type: integer
+        progress:
+          type: number
+    TorrentViewer:
+      type: object
+      additionalProperties: false
+      required: [userId, username, firstWatchedAt, lastWatchedAt]
+      properties:
+        userId:
+          type: integer
+        username:
+          type: string
+        firstWatchedAt:
+          type: integer
+          description: Milliseconds since the epoch.
+        lastWatchedAt:
+          type: integer
+          description: Milliseconds since the epoch.
+    TorrentSummary:
+      type: object
+      additionalProperties: false
+      required: [infoHash, name, progress, size, downloaded, path, files, viewers]
+      properties:
+        infoHash:
+          type: string
+        name:
+          type: string
+        progress:
+          type: number
+        size:
+          type: integer
+        downloaded:
+          type: integer
+        path:
+          type: string
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/TorrentFileSummary'
+        viewers:
+          type: array
+          items:
+            $ref: '#/components/schemas/TorrentViewer'
+        source:
+          description: Where the torrent lives. Omitted means the addon's own client.
+          type: string
+          enum: [local, torbox]
+    UnnecessaryTorrent:
+      type: object
+      additionalProperties: false
+      required: [infoHash, name]
+      properties:
+        infoHash:
+          type: string
+        name:
+          type: string
+    DeleteUnnecessaryTorrentsResponse:
+      type: object
+      additionalProperties: false
+      required: [deleted, failed]
+      properties:
+        deleted:
+          type: array
+          items:
+            $ref: '#/components/schemas/UnnecessaryTorrent'
+        failed:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [torrent, error]
+            properties:
+              torrent:
+                $ref: '#/components/schemas/UnnecessaryTorrent'
+              error:
+                type: object
+                additionalProperties: false
+                required: [message]
+                properties:
+                  message:
+                    type: string
