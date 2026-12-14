@@ -2,10 +2,10 @@
   "editor.formatOnSave": true,
   "editor.formatOnPaste": true,
   "editor.defaultFormatter": "oxc.oxc-vscode",
-  "js/ts.tsdk.path": "node_modules/typescript/lib",
+  "js/ts.tsdk.path": "client/node_modules/typescript/lib",
   "editor.codeActionsOnSave": {
     "source.fixAll": "explicit"
   },
-  "oxc.path.oxfmt": "node_modules/oxfmt/dist/cli.js",
-  "oxc.path.oxlint": "node_modules/oxlint/dist/cli.js"
+  "oxc.path.oxfmt": "client/node_modules/oxfmt/dist/cli.js",
+  "oxc.path.oxlint": "client/node_modules/oxlint/dist/cli.js"
 }

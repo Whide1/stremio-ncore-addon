@@ -1,6 +1,9 @@
+import babel from '@rolldown/plugin-babel';
+import tailwindcss from '@tailwindcss/vite';
+import { devtools } from '@tanstack/devtools-vite';
+import { tanstackRouter } from '@tanstack/router-plugin/vite';
+import react, { reactCompilerPreset } from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
-
-import { clientPlugins } from './vite.shared';
 
 /** Paths the Go server answers; the dev server forwards them to it. */
 const goServer = 'http://localhost:3000';
@@ -16,7 +19,8 @@ const goRoutes = [
  * (server/internal/web).
  */
 export default defineConfig({
-  root: 'src/client',
+  root: 'src',
+  publicDir: '../public',
   resolve: {
     tsconfigPaths: true,
   },
@@ -28,5 +32,18 @@ export default defineConfig({
     allowedHosts: true,
     proxy: Object.fromEntries(goRoutes.map((route) => [route, goServer])),
   },
-  plugins: clientPlugins(),
+  plugins: [
+    devtools(),
+    tanstackRouter({
+      target: 'react',
+      autoCodeSplitting: true,
+      routesDirectory: './routes',
+      generatedRouteTree: './routeTree.gen.ts',
+    }),
+    react(),
+    babel({
+      presets: [reactCompilerPreset()],
+    }),
+    tailwindcss(),
+  ],
 });

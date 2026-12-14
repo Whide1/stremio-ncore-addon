@@ -1,7 +1,7 @@
 import { playwright } from '@vitest/browser-playwright';
 import { defineConfig } from 'vitest/config';
 
-import { allowClipboard } from './src/client/test-utils/commands';
+import { allowClipboard } from './src/test-utils/commands';
 
 export default defineConfig({
   resolve: {
@@ -36,8 +36,8 @@ export default defineConfig({
       {
         extends: true,
         test: {
-          include: ['src/client/**/*.test.ts', 'src/client/**/*.test.tsx'],
-          setupFiles: ['./src/client/test-utils/setup.ts'],
+          include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
+          setupFiles: ['./src/test-utils/setup.ts'],
           browser: {
             enabled: true,
             provider: playwright(),

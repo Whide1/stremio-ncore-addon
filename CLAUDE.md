@@ -9,19 +9,19 @@ A self-hostable Stremio addon that streams torrents from nCore, the Hungarian pr
 ## Server and client
 
 - `server`: the Go server (chi, goose, anacrolix torrent client, modernc SQLite). It replaced the original TypeScript server (v0.10 and earlier; see the git history and tags). Its Docker setup is `server/Dockerfile` and `compose.go.yaml`. `server/README.md` covers its layout, dev setup and the **list of deliberate behavioural differences from the TypeScript server**. Keep that list current when you add a difference.
-- `src/client`: the React SPA (TanStack Router/Query/Form, HeroUI, Tailwind). The Go server embeds a client-only Vite build (`vite.client.config.ts` → `server/internal/web/dist`, `//go:embed all:dist`) and falls back to `index.html` for SPA routes.
+- `client/src`: the React SPA (TanStack Router/Query/Form, HeroUI, Tailwind). The Go server embeds a client-only Vite build (`client/vite.config.ts` → `server/internal/web/dist`, `//go:embed all:dist`) and falls back to `index.html` for SPA routes.
 
 ### API contract
 
 `server/openapi.yaml` (OpenAPI **3.1.1**, `additionalProperties: false`) is the hand-written contract for `/api/*`:
 
-- The client's typed fetch layer is generated from it: `pnpm api:types` → `src/client/integrations/api/schema.gen.ts`. Never hand-edit the generated file.
-- The client calls the API through `openapi-fetch` (`src/client/integrations/api/index.ts`, `unwrap`).
-- Shared client types and schemas live in `src/client/shared/`.
+- The client's typed fetch layer is generated from it: `pnpm api:types` → `client/src/integrations/api/schema.gen.ts`. Never hand-edit the generated file.
+- The client calls the API through `openapi-fetch` (`client/src/integrations/api/index.ts`, `unwrap`).
+- Shared client types and schemas live in `client/src/shared/`.
 - `server/contract_test.go` validates every operation against the spec, and fails if a route is missing or unspecified.
 - CI fails if `schema.gen.ts` is stale.
 
-`openapi-typescript` needs TypeScript 5.x, while the project uses TS 7. `.pnpmfile.cjs` pins that peer dependency. The lockfile records the file's checksum, so every Dockerfile that runs `pnpm install --frozen-lockfile` must COPY it.
+`openapi-typescript` needs TypeScript 5.x, while the project uses TS 7. `client/.pnpmfile.cjs` pins that peer dependency. The lockfile records the file's checksum, so every Dockerfile that runs `pnpm install --frozen-lockfile` must COPY it.
 
 ### Go server shape
 
@@ -32,7 +32,7 @@ A self-hostable Stremio addon that streams torrents from nCore, the Hungarian pr
 
 ## Commands
 
-From the repo root (pnpm 11; husky runs `pnpm check` on commit, and `check`, `test` and `build` on push):
+From `client/` (pnpm 11; husky runs `pnpm check` on commit, and `check`, `test` and `build` on push):
 
 ```sh
 pnpm check                     # oxfmt --check, oxlint, tsc (app + test projects)
