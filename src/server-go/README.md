@@ -90,7 +90,7 @@ Phase 3 (playback, cleanup, HTTPS):
 - Local streaming reads in responsive mode, so the player may get bytes before their piece is verified. A piece that then fails its hash check is downloaded again. The TS server (WebTorrent) waits for verified pieces.
 - TorBox playback is unchanged: the placeholder video while TorBox downloads, then a 302 to the CDN link.
 - `Range` headers are parsed exactly like `range-parser` 2.0.0 (416 for unsatisfiable ranges, the first range of a multi-range header, huge values treated as range-parser treats them).
-- Shutdown handles SIGINT, SIGTERM, SIGHUP and SIGQUIT and also runs when a listener fails (for example a port already in use). It is bounded by 10 s and exits 1 on any failure or timeout, like `shutdown.ts`.
+- Shutdown handles SIGINT, SIGTERM, SIGHUP and SIGQUIT and also runs when a listener fails (for example a port already in use). It first ends in-flight streams and requests waiting for a torrent, so the servers drain at once. It is bounded by 8 s, not the 10 s of `shutdown.ts`, because `docker stop` sends SIGKILL 10 s after SIGTERM by default: the servers get up to 4 s before their connections are force-closed, and the torrent client and the database are still closed with the rest of the budget, so the bitfields are flushed. It exits 1 only when a step fails or a server had to be force-closed. With `docker stop -t` below 9 s the process may be killed before it finishes.
 
 ## Docker
 

@@ -42,6 +42,10 @@ type PlayDeps struct {
 	// Torbox and TorboxClient serve the download target "torbox".
 	Torbox       TorboxPlayer
 	TorboxClient *torbox.Client
+	// Stopping is canceled when the server shuts down: GET requests (streams
+	// and the adds or TorBox uploads they wait for) end then, so the HTTP
+	// servers can drain. Nil never cancels.
+	Stopping context.Context
 }
 
 type player struct {
@@ -105,6 +109,20 @@ func fileNotFound(infoHash, torrentName, filePath string) error {
 	return httpx.Errorf(http.StatusNotFound, `Could not find requested file "%s" in torrent "%s" (%s)`, filePath, torrentName, infoHash)
 }
 
+// workContext is the request's context, also canceled once Stopping is: a
+// GET can wait for peers or for an add far longer than a shutdown can.
+func (p *player) workContext(r *http.Request) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(r.Context())
+	if p.deps.Stopping == nil {
+		return ctx, cancel
+	}
+	unregister := context.AfterFunc(p.deps.Stopping, cancel)
+	return ctx, func() {
+		unregister()
+		cancel()
+	}
+}
+
 // head answers with the file's size and type without adding the torrent. Like
 // TS, it does not branch on the download target: nothing is sent to TorBox.
 func (p *player) head(w http.ResponseWriter, r *http.Request) error {
@@ -130,13 +148,14 @@ func (p *player) head(w http.ResponseWriter, r *http.Request) error {
 // get streams the requested byte range of a local torrent's file, always as
 // a 206, or plays it through TorBox when that is the download target.
 func (p *player) get(w http.ResponseWriter, r *http.Request) error {
-	ctx := r.Context()
+	ctx, cancel := p.workContext(r)
+	defer cancel()
 	q, err := parseQuery(r)
 	if err != nil {
 		return err
 	}
 	if c := config.From(ctx); c != nil && c.DownloadTarget == config.TargetTorbox {
-		return p.getTorbox(w, r, q)
+		return p.getTorbox(ctx, w, r, q)
 	}
 	tor, err := p.deps.Torrents.GetOrAdd(ctx, auth.UserFrom(ctx).ID, q.imdbID, q.typ, q.sourceID, q.infoHash)
 	if err != nil {
@@ -169,8 +188,8 @@ func (p *player) get(w http.ResponseWriter, r *http.Request) error {
 		return re
 	}
 
-	// Reads fail once the request context ends (client gone), so the copy
-	// below returns and the reader is closed; the torrent keeps seeding.
+	// Reads fail once ctx ends (client gone, or shutdown), so the copy below
+	// returns and the reader is closed; the torrent keeps seeding.
 	rd := p.open(ctx, file)
 	defer rd.Close()
 	if _, err := rd.Seek(start, io.SeekStart); err != nil {
@@ -189,7 +208,9 @@ func (p *player) get(w http.ResponseWriter, r *http.Request) error {
 	if _, err := io.CopyN(w, rd, n); err != nil {
 		// The status is sent, so the error can only be logged; the short
 		// body makes the server drop the connection.
-		if ctx.Err() != nil {
+		if p.deps.Stopping != nil && p.deps.Stopping.Err() != nil {
+			slog.Debug("Stream ended by shutdown", "infoHash", tor.InfoHash(), "file", q.filePath)
+		} else if ctx.Err() != nil {
 			slog.Debug("Stream client went away", "infoHash", tor.InfoHash(), "file", q.filePath)
 		} else {
 			slog.Warn("Streaming failed", "infoHash", tor.InfoHash(), "file", q.filePath, "error", err)

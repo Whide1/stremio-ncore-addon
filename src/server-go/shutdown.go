@@ -9,8 +9,20 @@ import (
 	"time"
 )
 
-// shutdownTimeout bounds the whole graceful shutdown, as in shutdown.ts.
-const shutdownTimeout = 10 * time.Second
+// shutdownTimeout bounds the whole graceful shutdown. docker stop sends
+// SIGKILL 10 s after SIGTERM by default, so this leaves 2 s to spare.
+const shutdownTimeout = 8 * time.Second
+
+// Each step of the shutdown ends by its own fraction of the budget, counted
+// from the start, so a step that runs out of time does not take the time of
+// the steps after it: the servers drain until 1/2 (then their connections
+// are force-closed), the scheduler job and the startup work are awaited until
+// 5/8, the engine closes until 15/16 and the database until the end.
+const (
+	serversShare = 8 // of 16
+	waitShare    = 10
+	engineShare  = 15
+)
 
 // server is the part of *http.Server the shutdown uses.
 type server interface {
@@ -20,6 +32,7 @@ type server interface {
 
 // lifecycle is what a graceful shutdown stops, in order.
 type lifecycle struct {
+	stopStreams      func()                 // cancels the stopping context: streams and pending adds end
 	cancelBackground func()                 // stops startup background work (LoadExisting)
 	stopScheduler    func() context.Context // done once a running job has returned
 	servers          []server               // HTTP and HTTPS
@@ -28,80 +41,100 @@ type lifecycle struct {
 	closeDB          func() error
 }
 
-// shutdown stops everything in order within timeout: background work and the
-// scheduler first (so a running job is canceled early), then the servers,
-// then it waits for the job and background work before closing the engine
-// and the database. Step failures are logged and joined; on timeout the
-// servers' connections are force-closed and an error is returned.
-func (l *lifecycle) shutdown(timeout time.Duration) error {
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	defer cancel()
-
-	done := make(chan error, 1)
-	go func() { done <- l.steps(ctx) }()
-
-	var err error
-	select {
-	case err = <-done:
-	case <-ctx.Done():
-	}
-	if ctx.Err() != nil {
-		for _, s := range l.servers {
-			_ = s.Close()
-		}
-		return errors.Join(err, fmt.Errorf("graceful shutdown timed out after %s", timeout))
-	}
-	return err
-}
-
-func (l *lifecycle) steps(ctx context.Context) error {
+// shutdown stops everything in order within budget: streams, background work
+// and the scheduler first (so in-flight streams and a running job end
+// early), then the servers, then it waits for the job and background work
+// before closing the engine and the database. Every step runs even when an
+// earlier one ran out of its time. Step failures, and servers that had to be
+// force-closed, are logged and returned joined.
+func (l *lifecycle) shutdown(budget time.Duration) error {
+	start := time.Now()
+	by := func(share int) time.Time { return start.Add(budget * time.Duration(share) / 16) }
 	var errs []error
 	fail := func(msg string, err error) {
 		slog.Error(msg, "error", err)
 		errs = append(errs, fmt.Errorf("%s: %w", msg, err))
 	}
 
+	if l.stopStreams != nil {
+		l.stopStreams()
+	}
 	l.cancelBackground()
 	slog.Debug("Stopping scheduled background work...")
 	schedStopped := l.stopScheduler()
 
-	var wg sync.WaitGroup
-	serverErrs := make([]error, len(l.servers))
-	for i, s := range l.servers {
-		wg.Go(func() { serverErrs[i] = s.Shutdown(ctx) })
-	}
-	wg.Wait()
-	for _, err := range serverErrs {
-		if err != nil {
-			fail("Failed to close server listener", err)
-		}
+	if err := l.shutdownServers(by(serversShare)); err != nil {
+		fail("Failed to close server listener", err)
 	}
 
-	select {
-	case <-schedStopped.Done():
+	if err := waitUntil(schedStopped.Done(), by(waitShare)); err != nil {
+		fail("Failed to stop scheduled background work", err)
+	} else {
 		slog.Debug("Scheduled background work stopped.")
-	case <-ctx.Done():
-		fail("Failed to stop scheduled background work", ctx.Err())
-		return errors.Join(errs...)
 	}
-	select {
-	case <-l.background:
-	case <-ctx.Done():
-		fail("Failed to stop loading existing torrents", ctx.Err())
-		return errors.Join(errs...)
+	if err := waitUntil(l.background, by(waitShare)); err != nil {
+		fail("Failed to stop loading existing torrents", err)
 	}
 
 	slog.Debug("Stopping torrent client...")
-	if err := l.closeEngine(); err != nil {
+	if err := runUntil(l.closeEngine, by(engineShare)); err != nil {
 		fail("Failed to stop torrent client", err)
 	} else {
 		slog.Debug("Torrent client stopped.")
 	}
 	slog.Debug("Closing database connection...")
-	if err := l.closeDB(); err != nil {
+	if err := runUntil(l.closeDB, by(16)); err != nil {
 		fail("Failed to close database connection", err)
 	} else {
 		slog.Debug("Database connection closed.")
 	}
 	return errors.Join(errs...)
+}
+
+// shutdownServers shuts the servers down concurrently. A server still busy at
+// deadline has its connections force-closed.
+func (l *lifecycle) shutdownServers(deadline time.Time) error {
+	ctx, cancel := context.WithDeadline(context.Background(), deadline)
+	defer cancel()
+	var wg sync.WaitGroup
+	errs := make([]error, len(l.servers))
+	for i, s := range l.servers {
+		wg.Go(func() {
+			err := s.Shutdown(ctx)
+			if errors.Is(err, context.DeadlineExceeded) {
+				_ = s.Close()
+				err = errors.New("server shutdown timed out; connections force-closed")
+			}
+			errs[i] = err
+		})
+	}
+	wg.Wait()
+	return errors.Join(errs...)
+}
+
+// waitUntil waits for done to close, failing at deadline.
+func waitUntil(done <-chan struct{}, deadline time.Time) error {
+	t := time.NewTimer(time.Until(deadline))
+	defer t.Stop()
+	select {
+	case <-done:
+		return nil
+	case <-t.C:
+		return errors.New("timed out")
+	}
+}
+
+// runUntil runs f, failing at deadline if f has not returned (f then keeps
+// running in the background; the process is about to exit).
+func runUntil(f func() error, deadline time.Time) error {
+	done := make(chan error, 1)
+	go func() { done <- f() }()
+	t := time.NewTimer(time.Until(deadline))
+	defer t.Stop()
+	select {
+	case err := <-done:
+		return err
+	case <-t.C:
+		return errors.New("timed out")
+	}
 }

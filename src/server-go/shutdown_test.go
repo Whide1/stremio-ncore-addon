@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"slices"
@@ -61,6 +62,7 @@ func (f *fakeServer) Close() error                   { f.rec.add(f.name + " clos
 func testLifecycle(rec *recorder, servers ...server) *lifecycle {
 	bgDone := make(chan struct{})
 	return &lifecycle{
+		stopStreams:      func() { rec.add("stop streams") },
 		cancelBackground: func() { rec.add("cancel background"); close(bgDone) },
 		stopScheduler:    func() context.Context { rec.add("stop scheduler"); return doneCtx() },
 		servers:          servers,
@@ -79,10 +81,10 @@ func TestShutdownOrder(t *testing.T) {
 	}
 	got := rec.list()
 	// The two servers shut down concurrently.
-	if len(got) == 6 && got[2] > got[3] {
-		got[2], got[3] = got[3], got[2]
+	if len(got) == 7 && got[3] > got[4] {
+		got[3], got[4] = got[4], got[3]
 	}
-	want := []string{"cancel background", "stop scheduler", "http shutdown", "https shutdown", "close engine", "close db"}
+	want := []string{"stop streams", "cancel background", "stop scheduler", "http shutdown", "https shutdown", "close engine", "close db"}
 	if !slices.Equal(got, want) {
 		t.Errorf("steps = %v, want %v", got, want)
 	}
@@ -182,5 +184,104 @@ func TestShutdownTimeoutWhenEngineHangs(t *testing.T) {
 	}
 	if d := time.Since(start); d > time.Second {
 		t.Errorf("shutdown took %v", d)
+	}
+}
+
+// A streaming response (or a request waiting for a torrent) only ends when
+// the stopping context is canceled. Canceling it first lets the servers
+// drain at once, so the engine and the database still get closed.
+func TestShutdownEndsStreamsFirst(t *testing.T) {
+	rec := &recorder{}
+	stopping, stopStreams := context.WithCancel(context.Background())
+	inHandler := make(chan struct{})
+	srv, addr := startServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusPartialContent)
+		_ = http.NewResponseController(w).Flush()
+		close(inHandler)
+		select { // a stream whose next bytes never arrive
+		case <-stopping.Done():
+		case <-r.Context().Done():
+		}
+	}))
+	clientDone := make(chan struct{})
+	go func() {
+		defer close(clientDone)
+		resp, err := http.Get("http://" + addr + "/")
+		if err == nil {
+			_, _ = io.Copy(io.Discard, resp.Body)
+			resp.Body.Close()
+		}
+	}()
+	<-inHandler
+
+	l := testLifecycle(rec, srv)
+	l.stopStreams = func() { rec.add("stop streams"); stopStreams() }
+	start := time.Now()
+	if err := l.shutdown(4 * time.Second); err != nil {
+		t.Fatalf("shutdown: %v", err)
+	}
+	if d := time.Since(start); d > time.Second {
+		t.Errorf("shutdown took %v; the stream should end as soon as stopping is canceled", d)
+	}
+	got := rec.list()
+	if len(got) == 0 || got[0] != "stop streams" || !slices.Contains(got, "close engine") || !slices.Contains(got, "close db") {
+		t.Errorf("steps = %v", got)
+	}
+	select {
+	case <-clientDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("client still streaming after shutdown")
+	}
+}
+
+// blockingServer's Shutdown never drains: it returns when its context ends.
+type blockingServer struct{ rec *recorder }
+
+func (b *blockingServer) Shutdown(ctx context.Context) error {
+	<-ctx.Done()
+	b.rec.add("server shutdown timed out")
+	return ctx.Err()
+}
+
+func (b *blockingServer) Close() error { b.rec.add("server close"); return nil }
+
+// When the servers must be force-closed, the engine and the database are
+// still closed with the rest of the budget, and the shutdown reports it.
+func TestShutdownClosesEngineAfterServerForceClose(t *testing.T) {
+	rec := &recorder{}
+	l := testLifecycle(rec, &blockingServer{rec: rec})
+	start := time.Now()
+	err := l.shutdown(400 * time.Millisecond)
+	if err == nil || !strings.Contains(err.Error(), "force-closed") {
+		t.Fatalf("err = %v, want a force-close error", err)
+	}
+	if d := time.Since(start); d > time.Second {
+		t.Errorf("shutdown took %v", d)
+	}
+	want := []string{"stop streams", "cancel background", "stop scheduler", "server shutdown timed out", "server close", "close engine", "close db"}
+	if got := rec.list(); !slices.Equal(got, want) {
+		t.Errorf("steps = %v, want %v", got, want)
+	}
+}
+
+// A hung scheduler job does not keep the engine and the database open.
+func TestShutdownClosesEngineWhenSchedulerHangs(t *testing.T) {
+	rec := &recorder{}
+	l := testLifecycle(rec)
+	never := context.Background()
+	l.stopScheduler = func() context.Context { rec.add("stop scheduler"); return never }
+	err := l.shutdown(200 * time.Millisecond)
+	if err == nil || !strings.Contains(err.Error(), "scheduled background work") {
+		t.Fatalf("err = %v", err)
+	}
+	if got := rec.list(); !slices.Contains(got, "close engine") || !slices.Contains(got, "close db") {
+		t.Errorf("steps = %v", got)
+	}
+}
+
+func TestShutdownBudgetFitsDockerStop(t *testing.T) {
+	// docker stop sends SIGKILL after 10 s by default.
+	if shutdownTimeout > 8*time.Second {
+		t.Fatalf("shutdownTimeout = %v, want at most 8s", shutdownTimeout)
 	}
 }

@@ -280,6 +280,12 @@ type rig struct {
 
 func newRig(t *testing.T, d *sql.DB, src TorrentSource, open func(context.Context, torrentengine.File) io.ReadSeekCloser) *rig {
 	t.Helper()
+	return newRigWith(t, d, src, open, nil)
+}
+
+// newRigWith is newRig with mod applied to the dependencies.
+func newRigWith(t *testing.T, d *sql.DB, src TorrentSource, open func(context.Context, torrentengine.File) io.ReadSeekCloser, mod func(*PlayDeps)) *rig {
+	t.Helper()
 	if d == nil {
 		d = dbtest.Fixture(t)
 	}
@@ -288,6 +294,9 @@ func newRig(t *testing.T, d *sql.DB, src TorrentSource, open func(context.Contex
 		Auth:     &auth.Auth{Users: users, Sessions: &auth.Sessions{DB: d}},
 		Config:   &config.Store{DB: d, Users: users, HTTPSPort: 3443, LocalIPHostname: "local-ip.medicmobile.org"},
 		Torrents: src,
+	}
+	if mod != nil {
+		mod(&deps)
 	}
 	p := newPlayer(deps)
 	if open != nil {
@@ -734,6 +743,89 @@ func TestClientDisconnectClosesReader(t *testing.T) {
 	}
 	if _, ok := e.Get(tor.InfoHash()); !ok {
 		t.Fatal("torrent dropped after disconnect; it must keep seeding")
+	}
+}
+
+// --- shutdown ------------------------------------------------------------------
+
+// Shutdown cancels Stopping first: an in-flight stream waiting for peers ends
+// at once instead of holding http.Server.Shutdown for the whole budget.
+func TestStoppingEndsInFlightStream(t *testing.T) {
+	fx := makeFixture(t)
+	_, tor := leecher(t, fx)
+	stopping, stop := context.WithCancel(context.Background())
+	defer stop()
+	closed := make(chan struct{})
+	open := func(ctx context.Context, f torrentengine.File) io.ReadSeekCloser {
+		return &closeRecorder{ReadSeekCloser: f.NewReader(ctx), closed: closed}
+	}
+	g := newRigWith(t, nil, &fakeSource{tor: tor}, open, func(d *PlayDeps) { d.Stopping = stopping })
+	srv := httptest.NewServer(g.r)
+	defer srv.Close()
+
+	req, _ := http.NewRequest("GET", srv.URL+streamURL(aliceToken, nil), nil)
+	req.Header.Set("Range", "bytes=1000-")
+	res, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != 206 {
+		t.Fatalf("status %d", res.StatusCode)
+	}
+
+	bodyDone := make(chan error, 1)
+	go func() {
+		_, err := io.Copy(io.Discard, res.Body)
+		bodyDone <- err
+	}()
+	select {
+	case err := <-bodyDone:
+		t.Fatalf("stream ended before Stopping: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+
+	stop()
+	select {
+	case <-bodyDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("stream still running after Stopping was canceled")
+	}
+	select {
+	case <-closed:
+	case <-time.After(time.Second):
+		t.Fatal("reader not closed")
+	}
+}
+
+// blockingSource's GetOrAdd waits for its context, like an add waiting for
+// nCore or for metadata.
+type blockingSource struct{ fakeSource }
+
+func (b *blockingSource) GetOrAdd(ctx context.Context, _ int64, _ string, _ media.Type, _, _ string) (*torrentengine.Torrent, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func TestStoppingEndsPendingAdd(t *testing.T) {
+	stopping, stop := context.WithCancel(context.Background())
+	defer stop()
+	g := newRigWith(t, nil, &blockingSource{}, nil, func(d *PlayDeps) { d.Stopping = stopping })
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		g.do("GET", streamURL(aliceToken, nil), nil)
+	}()
+	select {
+	case <-done:
+		t.Fatal("request ended before Stopping")
+	case <-time.After(100 * time.Millisecond):
+	}
+	stop()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("request still waiting for the add after Stopping was canceled")
 	}
 }
 

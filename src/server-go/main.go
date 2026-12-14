@@ -106,6 +106,10 @@ func run() error {
 		slog.Error("Failed to schedule hit-and-run cleanup", "error", err)
 	}
 	torboxClient := &torbox.Client{BaseURL: cfg.TorboxAPIURL}
+	// Canceled as the first shutdown step: streams and the adds they wait
+	// for end at once, so the servers can drain within the budget.
+	stopping, stopStreams := context.WithCancel(context.Background())
+	defer stopStreams()
 
 	handler := newRouter(Deps{
 		Auth:           &auth.Auth{Users: users, Sessions: &auth.Sessions{DB: database}},
@@ -118,6 +122,7 @@ func run() error {
 		OnConfigChange: sched.Apply,
 		// Shares the store's nCore source: one nCore client per process.
 		TorboxStore: &torboxstore.Store{DB: database, Torbox: torboxClient, Config: configStore, Ncore: store.Ncore},
+		Stopping:    stopping,
 	})
 	httpSrv := &http.Server{
 		Addr:              fmt.Sprintf(":%d", cfg.Port),
@@ -171,6 +176,7 @@ func run() error {
 
 	handedOff = true
 	l := &lifecycle{
+		stopStreams:      stopStreams,
 		cancelBackground: cancelBackground,
 		stopScheduler:    sched.Stop,
 		servers:          []server{httpSrv, httpsSrv},
