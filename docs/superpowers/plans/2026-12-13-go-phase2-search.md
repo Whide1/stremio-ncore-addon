@@ -64,16 +64,19 @@ src/server-go/scripts/compare-streams.sh                                 parity 
 ### Task 1: Golden corpus and resolution parsing
 
 **Files:**
+
 - Create: `internal/videoname/testdata/corpus.txt`, `internal/videoname/testdata/gen-golden.mts`, `internal/videoname/testdata/golden.json`, `internal/videoname/resolution.go`, `internal/videoname/videoname_test.go`
 - Spec: `node_modules/.pnpm/@ctrl+video-filename-parser@5.14.2/node_modules/@ctrl/video-filename-parser/dist/resolution.js`, `source.js`
 
 **Interfaces:**
+
 - Produces:
   - `type Resolution string` with `R2160P = "2160P"`, `R1080P = "1080P"`, `R720P = "720P"`, `R576P = "576P"`, `R540P = "540P"`, `R480P = "480P"`, `R360P = "360P"`.
   - `func ParseResolution(name string) (Resolution, bool)` — JS `parseResolution(name).resolution` (title patterns in order, then the DVD-source fallback to `480P`).
   - Golden record (one per corpus line): `{"name": string, "resolution": string|null, "season": null | {"seasons": int[], "episodeNumbers": int[], "fullSeason": bool}}`, where `season` is JS `filenameParse(name, true)` reduced to those three fields, or `null` when the result has no `seasons` key. Task 2 consumes the `season` field.
 
 Corpus (`corpus.txt`, one file name per line, at least 300 lines, comments with `#` allowed):
+
 - every file name inside `src/server/mocks/torrents/*/*.torrent` (list them with a throwaway node one-liner using `@ctrl/torrent-file`);
 - the names under the repo's `downloads/` directory if present;
 - names covering: `S01E02`, `s01e02`, `S01E01E02`, `S01E01-E03`, `S01E01-03`, `1x02`, `1x02-1x03`, `S01` packs, `Season 1`, `S01-S07 COMPLETE`, `Complete Series`, Hungarian `1. évad` / `1.evad`, daily dates `2024.03.15`, anime absolute numbers `- 012`, specials `S00E01`, `Sample`/`sample` files, extras; resolutions `2160p`, `4K`, `UHD`, `3840x2160`, `1080p`, `1080i`, `1920x1080`, `FHD`, `1440p`, `720p`, `960p`, `576p`, `540p`, `480p`, `640x480`, `360p`, `DVDRip`, `DVD9`, `DVD-R`, `XviD` with no resolution, and names with no resolution at all; nCore-style Hungarian release names (`HUN`, `.HUN.ENG.`, `hun.eng`).
@@ -88,11 +91,13 @@ Corpus (`corpus.txt`, one file name per line, at least 300 lines, comments with 
 ### Task 2: Season parsing
 
 **Files:**
+
 - Create: `internal/videoname/season.go`, `internal/videoname/patterns.go`, `internal/videoname/cleanup.go`
 - Modify: `internal/videoname/videoname_test.go`
 - Spec: the same package's `season/index.js`, `season/patterns.js`, `season/common.js`, plus only the parts of `title/cleanup.js`, `title/patterns.js` and `extensions.js` that `parseSeason` reaches.
 
 **Interfaces:**
+
 - Consumes: `golden.json` from Task 1.
 - Produces:
   - `type Season struct { Seasons []int; EpisodeNumbers []int; FullSeason bool }`
@@ -115,10 +120,12 @@ Port rules: translate each regex literally into `regexp2` (ECMAScript + IgnoreCa
 ### Task 3: `.torrent` parsing
 
 **Files:**
+
 - Create: `internal/torrentfile/torrentfile.go`, `torrentfile_test.go`, `testdata/gen-golden.mts`, `testdata/golden.json`, `testdata/mentalist.torrent`, `testdata/one-battle.torrent` (byte copies of the two files in `src/server/mocks/torrents/`)
 - Spec: `src/server/app/torrent/torrent-file.utils.ts` `parseTorrentBuffer`, `@ctrl/torrent-file` `files()` (v1 branch)
 
 **Interfaces:**
+
 - Produces:
   - `type File struct { Name string; Path string; Length int64; Offset int64 }`
   - `type Details struct { InfoHash string; Name string; Files []File }`
@@ -134,10 +141,12 @@ Port rules: translate each regex literally into `regexp2` (ECMAScript + IgnoreCa
 ### Task 4: HTTP fetch stack
 
 **Files:**
+
 - Create: `internal/fetch/cache.go`, `retry.go`, `batch.go`, `torrent.go`, `fetch_test.go`
 - Spec: `src/server/utils/undici.ts`, `src/server/utils/batch-interceptor.ts`, `src/server/app/torrent/torrent-file.utils.ts` (`fetchTorrent`, `downloadAndParseTorrent`)
 
 **Interfaces:**
+
 - Consumes: `torrentfile.Parse`.
 - Produces:
   - `func NewCache(next http.RoundTripper, ttl time.Duration) http.RoundTripper` — Global Constraints cache; the cached body is replayed as a fresh `io.ReadCloser` each hit.
@@ -167,10 +176,12 @@ Port rules: translate each regex literally into `regexp2` (ECMAScript + IgnoreCa
 ### Task 5: Media helpers and nCore torrent model
 
 **Files:**
+
 - Create: `internal/media/media.go`, `media_test.go`, `internal/ncore/torrent.go`, `internal/ncore/torrent_test.go`
 - Spec: `src/server/app/torrent/torrent.types.ts` (`TorrentDetails.getSearchedFile`, `getFileResolution`), `src/server/app/ncore/ncore-torrent-details.ts`, `ncore.constants.ts`, `src/server/utils/media-file-extensions.ts`, `src/server/app/ncore/tests/ncore-torrent-details.test.ts`
 
 **Interfaces:**
+
 - Consumes: `videoname.ParseResolution`, `videoname.ParseSeason`, `torrentfile.File`, `user.Language`.
 - Produces:
   - `media`: `type Type string` (`Movie = "movie"`, `Series = "series"`), `func (t Type) Valid() bool`, `func IsSupported(path string) bool` (extensions `mkv avi mp4 wmv vp8 mov mpg m3u8 webm flac mp3 wav wma aac ogg`, case-insensitive).
@@ -187,10 +198,12 @@ Port rules: translate each regex literally into `regexp2` (ECMAScript + IgnoreCa
 ### Task 6: nCore client
 
 **Files:**
+
 - Create: `internal/ncore/client.go`, `search.go`, `details.go`, `ncore_test.go`, `testdata/hitnrun.html`, `testdata/not-found.html`, `testdata/torrent-details.html` (copies of `src/server/app/ncore/tests/mocks/*`)
 - Spec: `src/server/app/ncore/ncore.service.ts`, `ncore.utils.ts`, `ncore.types.ts`, `ncore.errors.ts`, `src/server/app/ncore/tests/ncore.service.test.ts`, `ncore.utils.test.ts`
 
 **Interfaces:**
+
 - Consumes: `fetch.TorrentFetcher`, `fetch.NewCachedClient`, `ncore.NewTorrent`, `media.Type`.
 - Produces:
   - `type SearchResult struct` with the JSON fields of `NcoreTorrent` (`torrent_id`, `category`, `release_name`, `details_url`, `download_url`, `freeleech`, `imdb_id`, `imdb_rating`, `size`, `type`, `leechers`, `seeders`; numbers stay strings as nCore sends them).
@@ -216,11 +229,13 @@ Port rules: translate each regex literally into `regexp2` (ECMAScript + IgnoreCa
 ### Task 7: TorBox cache lookups and stream building
 
 **Files:**
+
 - Modify: `internal/torbox/torbox.go`, `torbox_test.go`
 - Create: `internal/stream/order.go`, `describe.go`, `stream.go`, `cinemeta.go`, `stream_test.go`
 - Spec: `src/server/app/torbox/torbox.service.ts` (`checkCached`, `getFinishedHashes`, `listApiTorrents`, `toAppError`), `src/server/app/stream/stream.utils.ts`, `stream.constants.ts`, `src/server/utils/rate-list.ts`, `src/server/utils/bytes.ts`, `src/server/app/stream/tests/stream.utils.test.ts` and its `__snapshots__/stream.utils.test.ts.snap`
 
 **Interfaces:**
+
 - Consumes: `ncore.Torrent`, `media.Type`, `user.Language`, `user.Resolution`, `videoname.Resolution`.
 - Produces:
   - `func (c *Client) CheckCached(ctx, key string, hashes []string) (map[string]bool, error)` — `GET /v1/api/torrents/checkcached?hash=<comma-joined chunk>&format=list`, chunks of 100, keys lowercased.
@@ -242,11 +257,13 @@ Port rules: translate each regex literally into `regexp2` (ECMAScript + IgnoreCa
 ### Task 8: Stream list route
 
 **Files:**
+
 - Create: `internal/stream/routes.go`, `routes_test.go`
 - Modify: `internal/config/` (add `middleware.go` + test), `router.go`, `router_test.go`, `main.go`
 - Spec: `src/server/app/stream/stream.routes.ts` (list route only), `stream.schema.ts`, `src/server/app/config/config.middleware.ts`, `src/server/utils/url.ts`, `src/server/app/stream/tests/stream.routes.test.ts` (list cases only)
 
 **Interfaces:**
+
 - Consumes: Task 7, `ncore.Client`, `auth.Auth.RequireURLToken`, `config.Store`.
 - Produces:
   - `func (s *Store) RequireConfigured(status int) func(http.Handler) http.Handler` and `func From(ctx context.Context) *Config` in `config` — no config → `status` with text `Addon configuration is missing.`
@@ -264,11 +281,13 @@ Port rules: translate each regex literally into `regexp2` (ECMAScript + IgnoreCa
 ### Task 9: Manifest, config issues, parity check
 
 **Files:**
+
 - Create: `internal/manifest/manifest.go`, `manifest_test.go`, `src/server-go/scripts/compare-streams.sh`
 - Modify: `internal/config/handlers.go` (issues route), `config_test.go`, `router.go`, `router_test.go`, `README.md`
 - Spec: `src/server/app/manifest/*.ts`, `src/server/app/manifest/tests/manifest.routes.test.ts`, `src/server/app/config/config.routes.ts` (`/config/issues`)
 
 **Interfaces:**
+
 - Consumes: `stream.RequestBase`, `config.Store`, `config.KeyValidator`, `auth.Auth`.
 - Produces:
   - `manifest.Routes(a *auth.Auth, cfg *config.Store) func(chi.Router)` mounted at the root: `GET /manifest.json` (no config → 500 text `Server configuration missing`) and `GET /api/auth/{token}/manifest.json` (`RequireConfigured(500)` → `RequireURLToken(false)`). Manifest JSON per `getManifest`: id `detarkende/stremio-ncore-addon`, version `0.9.0`, name `nCore`, `catalogs: []`, `resources: ["stream"]`, `types: ["movie","series"]`, `idPrefixes: ["tt"]`, `logo: <base>/stremio-ncore-addon-logo-rounded.png`, `baseUrl`, `behaviorHints {adult:false, configurable: !user, configurationRequired: !user}`, description with `\nLogged in as <username>.` when authenticated.

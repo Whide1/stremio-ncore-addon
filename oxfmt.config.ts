@@ -14,6 +14,7 @@ export default defineConfig({
     'pnpm-lock.yaml',
     'src/server/db/migrations',
     '**/mocks/**',
+    '**/testdata/**',
     '**/*.gen.ts',
   ],
 });
