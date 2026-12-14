@@ -66,6 +66,30 @@ describe('api client', () => {
     expect(message).toBe(await response.text());
   });
 
+  it("should show the Go server's duplicate username body as the TS server's text", async () => {
+    // Go's json.Encoder ends the body with a newline; the shown text must
+    // still be the TS server's, field order included.
+    stubFetch(
+      new Response(`${duplicateUsernameBody}\n`, {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+
+    const message = await unwrapMessage(
+      await api.POST('/api/users', {
+        body: {
+          username: 'taken',
+          password: 'secret',
+          preferredLanguage: 'en',
+          preferredResolutions: ['720P'],
+        },
+      }),
+    );
+
+    expect(message).toBe('{"success":false,"message":"Username is already taken."}');
+  });
+
   it('should show the delete-admin JSON error exactly as the server sent it', async () => {
     const response = new Response(deleteAdminBody, {
       status: 400,

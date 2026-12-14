@@ -16,6 +16,13 @@ type message struct {
 	Message string `json:"message"`
 }
 
+// failure is the duplicate-username body. A struct, not a map, so the fields
+// keep the TS server's order: the UI shows the body text verbatim.
+type failure struct {
+	Success bool   `json:"success"`
+	Message string `json:"message"`
+}
+
 type handlers struct {
 	users *user.Store
 }
@@ -66,10 +73,7 @@ func (h *handlers) create(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if existing != nil {
-		httpx.WriteJSON(w, http.StatusBadRequest, map[string]any{
-			"success": false,
-			"message": "Username is already taken.",
-		})
+		httpx.WriteJSON(w, http.StatusBadRequest, failure{Message: "Username is already taken."})
 		return nil
 	}
 	u, err := h.users.Create(r.Context(), h.users.DB, nu, user.RoleUser)
