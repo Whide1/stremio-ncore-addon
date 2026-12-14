@@ -1,12 +1,16 @@
-// Package torbox is the TorBox API client. Phase 1 only validates API keys.
+// Package torbox is the TorBox API client.
 package torbox
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"mime/multipart"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -22,11 +26,16 @@ type Client struct {
 	HTTP    *http.Client
 }
 
-func (c *Client) http() *http.Client {
+const uploadTimeout = 30 * time.Second
+
+func (c *Client) http() *http.Client { return c.httpWith(defaultTimeout) }
+
+// httpWith returns HTTP, or a client with the given timeout when HTTP is nil.
+func (c *Client) httpWith(timeout time.Duration) *http.Client {
 	if c.HTTP != nil {
 		return c.HTTP
 	}
-	return &http.Client{Timeout: defaultTimeout}
+	return &http.Client{Timeout: timeout}
 }
 
 func unreachable(cause error) error {
@@ -107,18 +116,35 @@ func failure(action string, cause error) error {
 // get performs an authenticated GET and returns the envelope's data. A
 // failed call returns *apiError (TorBox answered) or a transport error.
 func (c *Client) get(ctx context.Context, key, path string, query url.Values) (json.RawMessage, error) {
-	u := strings.TrimRight(c.BaseURL, "/") + path
-	if len(query) > 0 {
-		u += "?" + query.Encode()
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	req, err := c.newRequest(ctx, http.MethodGet, path, query, nil)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+key)
-	resp, err := c.http().Do(req)
+	return c.send(req, c.http())
+}
+
+func (c *Client) newRequest(ctx context.Context, method, path string, query url.Values, body io.Reader) (*http.Request, error) {
+	u := strings.TrimRight(c.BaseURL, "/") + path
+	if len(query) > 0 {
+		u += "?" + query.Encode()
+	}
+	req, err := http.NewRequestWithContext(ctx, method, u, body)
 	if err != nil {
 		// Drop *url.Error so the message carries no URL.
+		var ue *url.Error
+		if errors.As(err, &ue) {
+			err = ue.Err
+		}
+		return nil, err
+	}
+	return req, nil
+}
+
+func (c *Client) send(req *http.Request, hc *http.Client) (json.RawMessage, error) {
+	resp, err := hc.Do(req)
+	if err != nil {
+		// Drop *url.Error so the message carries no URL (requestdl's holds the key).
 		var ue *url.Error
 		if errors.As(err, &ue) {
 			err = ue.Err
@@ -191,4 +217,210 @@ func (c *Client) FinishedHashes(ctx context.Context, key string) (map[string]boo
 		}
 	}
 	return finished, nil
+}
+
+// File is one file of a TorBox torrent.
+type File struct {
+	ID        int64
+	Name      string
+	ShortName string
+	Size      int64
+}
+
+// Torrent is a TorBox torrent as the addon uses it.
+type Torrent struct {
+	ID               int64
+	Hash, Name       string
+	DownloadFinished bool
+	Progress         float64
+	DownloadState    string
+	Files            []File
+}
+
+type apiTorrent struct {
+	ID               int64    `json:"id"`
+	Hash             string   `json:"hash"`
+	Name             string   `json:"name"`
+	DownloadFinished *bool    `json:"download_finished"`
+	Progress         *float64 `json:"progress"`
+	DownloadState    *string  `json:"download_state"`
+	Files            []struct {
+		ID        int64  `json:"id"`
+		Name      string `json:"name"`
+		ShortName string `json:"short_name"`
+		Size      int64  `json:"size"`
+	} `json:"files"`
+}
+
+func (t apiTorrent) toTorrent() Torrent {
+	out := Torrent{
+		ID:            t.ID,
+		Hash:          strings.ToLower(t.Hash),
+		Name:          t.Name,
+		DownloadState: "unknown",
+		Files:         []File{},
+	}
+	if t.DownloadFinished != nil {
+		out.DownloadFinished = *t.DownloadFinished
+	}
+	if t.Progress != nil {
+		out.Progress = *t.Progress
+	}
+	if t.DownloadState != nil {
+		out.DownloadState = *t.DownloadState
+	}
+	for _, f := range t.Files {
+		out.Files = append(out.Files, File{ID: f.ID, Name: f.Name, ShortName: f.ShortName, Size: f.Size})
+	}
+	return out
+}
+
+func isNotFound(err error) bool {
+	var ae *apiError
+	return errors.As(err, &ae) && (ae.code == "ITEM_NOT_FOUND" || ae.code == "NOT_OWNER")
+}
+
+func isNull(data json.RawMessage) bool {
+	d := bytes.TrimSpace(data)
+	return len(d) == 0 || string(d) == "null"
+}
+
+// CreateTorrent uploads a .torrent file and returns TorBox's torrent id and
+// lowercased info hash.
+func (c *Client) CreateTorrent(ctx context.Context, key string, torrentFile []byte, name string) (int64, string, error) {
+	action := `add torrent "` + name + `"`
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	fw, err := mw.CreateFormFile("file", name+".torrent")
+	if err == nil {
+		_, err = fw.Write(torrentFile)
+	}
+	if err == nil {
+		err = mw.WriteField("name", name)
+	}
+	if err == nil {
+		err = mw.WriteField("seed", "2")
+	}
+	if err == nil {
+		err = mw.WriteField("allow_zip", "false")
+	}
+	if err == nil {
+		err = mw.Close()
+	}
+	if err != nil {
+		return 0, "", failure(action, err)
+	}
+	req, err := c.newRequest(ctx, http.MethodPost, "/v1/api/torrents/createtorrent", nil, &buf)
+	if err != nil {
+		return 0, "", failure(action, err)
+	}
+	req.Header.Set("Authorization", "Bearer "+key)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	data, err := c.send(req, c.httpWith(uploadTimeout))
+	if err != nil {
+		return 0, "", failure(action, err)
+	}
+	var created struct {
+		TorrentID int64  `json:"torrent_id"`
+		Hash      string `json:"hash"`
+	}
+	if isNull(data) || json.Unmarshal(data, &created) != nil {
+		return 0, "", &httpx.Error{Status: http.StatusBadGateway, Message: "TorBox failed to " + action}
+	}
+	return created.TorrentID, strings.ToLower(created.Hash), nil
+}
+
+// GetTorrent returns the torrent, or nil when TorBox does not know it.
+func (c *Client) GetTorrent(ctx context.Context, key string, id int64) (*Torrent, error) {
+	data, err := c.get(ctx, key, "/v1/api/torrents/mylist", url.Values{
+		"id":           {strconv.FormatInt(id, 10)},
+		"bypass_cache": {"true"},
+	})
+	if err != nil {
+		if isNotFound(err) {
+			return nil, nil
+		}
+		return nil, failure("get torrent "+strconv.FormatInt(id, 10), err)
+	}
+	if isNull(data) {
+		return nil, nil
+	}
+	var at apiTorrent
+	if json.Unmarshal(data, &at) != nil {
+		return nil, nil
+	}
+	t := at.toTorrent()
+	return &t, nil
+}
+
+func (c *Client) listAPI(ctx context.Context, key string) ([]apiTorrent, error) {
+	data, err := c.get(ctx, key, "/v1/api/torrents/mylist", url.Values{"bypass_cache": {"true"}})
+	if err != nil {
+		if isNotFound(err) {
+			return nil, nil
+		}
+		return nil, failure("list torrents", err)
+	}
+	var items []apiTorrent
+	if json.Unmarshal(data, &items) != nil {
+		return nil, nil
+	}
+	return items, nil
+}
+
+// ListTorrents returns all the user's torrents, bypassing TorBox's cache.
+func (c *Client) ListTorrents(ctx context.Context, key string) ([]Torrent, error) {
+	items, err := c.listAPI(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Torrent, 0, len(items))
+	for _, it := range items {
+		out = append(out, it.toTorrent())
+	}
+	return out, nil
+}
+
+// FindTorrentByHash returns the user's torrent with the info hash (any case),
+// or nil.
+func (c *Client) FindTorrentByHash(ctx context.Context, key, hash string) (*Torrent, error) {
+	items, err := c.listAPI(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+	for _, it := range items {
+		if strings.EqualFold(it.Hash, hash) {
+			t := it.toTorrent()
+			return &t, nil
+		}
+	}
+	return nil, nil
+}
+
+// DownloadLink returns a CDN link for one file. The request URL carries the
+// key in the query string, so it never appears in errors or logs; TorBox
+// authenticates this endpoint by that token alone.
+func (c *Client) DownloadLink(ctx context.Context, key string, torrentID, fileID int64, userIP string) (string, error) {
+	const action = "create a download link"
+	q := url.Values{
+		"token":      {key},
+		"torrent_id": {strconv.FormatInt(torrentID, 10)},
+		"file_id":    {strconv.FormatInt(fileID, 10)},
+	}
+	if userIP != "" {
+		q.Set("user_ip", userIP)
+	}
+	req, err := c.newRequest(ctx, http.MethodGet, "/v1/api/torrents/requestdl", q, nil)
+	if err != nil {
+		return "", failure(action, err)
+	}
+	data, err := c.send(req, c.http())
+	if err != nil {
+		return "", failure(action, err)
+	}
+	var link string
+	if json.Unmarshal(data, &link) != nil || link == "" {
+		return "", &httpx.Error{Status: http.StatusBadGateway, Message: "TorBox failed to " + action}
+	}
+	return link, nil
 }

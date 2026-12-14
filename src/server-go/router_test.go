@@ -56,6 +56,25 @@ func TestHealth(t *testing.T) {
 	}
 }
 
+func TestStaticFilesAtRoot(t *testing.T) {
+	h := testRouter(t)
+	for path, typ := range map[string]string{
+		"/torbox-downloading.mp4":               "video/mp4",
+		"/stremio-ncore-addon-logo-rounded.png": "image/png",
+	} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != typ || rec.Body.Len() == 0 {
+			t.Errorf("%s: got %d %q, %d bytes", path, rec.Code, rec.Header().Get("Content-Type"), rec.Body.Len())
+		}
+		rec = httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodHead, path, nil))
+		if rec.Code != http.StatusOK || rec.Body.Len() != 0 {
+			t.Errorf("HEAD %s: got %d, %d bytes", path, rec.Code, rec.Body.Len())
+		}
+	}
+}
+
 func TestUnknownRouteIs404(t *testing.T) {
 	rec := httptest.NewRecorder()
 	testRouter(t).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/nope", nil))

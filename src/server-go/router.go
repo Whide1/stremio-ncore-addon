@@ -12,8 +12,10 @@ import (
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/manifest"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/ncore"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/playback"
+	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/static"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/stream"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/torbox"
+	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/torboxstore"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/torrentstore"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/user"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/userapi"
@@ -28,6 +30,8 @@ type Deps struct {
 	Ncore    *ncore.Client
 	Cinemeta *stream.Cinemeta
 	Torrents *torrentstore.Store
+	// TorboxStore plays and lists torrents in TorBox mode.
+	TorboxStore *torboxstore.Store
 }
 
 // newRouter builds the HTTP routes. Module routes (auth, user, stream, ...)
@@ -52,10 +56,14 @@ func newRouter(d Deps) http.Handler {
 		config.Routes(d.Auth, d.Config, d.Torbox, nil)(r)
 		config.IssuesRoute(d.Auth, d.Config, d.Torbox, d.Ncore)(r)
 		stream.Routes(d.Auth, d.Config, d.Ncore, d.Torbox, d.Cinemeta)(r)
-		playback.Routes(playback.PlayDeps{Auth: d.Auth, Config: d.Config, Torrents: d.Torrents})(r)
-		playback.AdminRoutes(d.Auth, d.Config, d.Torrents)(r)
+		playback.Routes(playback.PlayDeps{
+			Auth: d.Auth, Config: d.Config, Torrents: d.Torrents,
+			Torbox: d.TorboxStore, TorboxClient: d.Torbox,
+		})(r)
+		playback.AdminRoutes(d.Auth, d.Config, d.Torrents, d.TorboxStore)(r)
 	})
 	manifest.Routes(d.Auth, d.Config)(r)
+	static.Routes()(r)
 
 	return r
 }
