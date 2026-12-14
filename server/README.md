@@ -161,23 +161,24 @@ stack takes over the same `addon-data` volume and downloads directory once they 
    sudo chown -R 65532:65532 <DOWNLOADS_HOST_DIR>
    ```
 
-4. Pull the new code and start both containers. Existing torrents resume from their stored
-   bitfields without re-verification.
+4. Record your current commit (the rollback needs it), pull the new code and start both
+   containers. Existing torrents resume from their stored bitfields without re-verification.
 
    ```sh
+   git rev-parse HEAD > ../sna-before-upgrade.txt
    git pull
    docker compose up -d --build
    ```
 
-5. To roll back, stop the stack, check out the 0.10 release, give the files back
-   to root and start the old compose file again:
+5. To roll back, stop the stack, check out the commit you recorded, give the files
+   back to root and start the old stack again:
 
    ```sh
    docker compose down
    docker run --rm -v stremio-ncore-addon_addon-data:/addon busybox chown -R 0:0 /addon
    sudo chown -R 0:0 <DOWNLOADS_HOST_DIR>
-   git fetch --tags && git checkout 0.10.0
-   docker compose up -d
+   git checkout "$(cat ../sna-before-upgrade.txt)"
+   docker compose up -d --build
    ```
 
    The TS image reads the same database, because goose leaves Drizzle's migration table
