@@ -90,6 +90,38 @@ If you're not familiar with selfhosting, follow one of these guides:
 
 [If you know your way around selfhosting and Docker, follow this guide.](./docs/installation-guides/advanced/advanced.md)
 
+## Upgrading from 0.10
+
+0.10 was the last TypeScript release: one container run as root. The addon is now a Go server plus a web UI container (`server` and `client` in `compose.yaml`). It runs as uid 65532, and the compose service was renamed from `stremio-ncore-addon` to `server`, so the old container has to be stopped first or it keeps ports 3000 and 3443 as an orphan. Your data is kept: the `addon-data` volume and the downloads mount have the same names.
+
+From the folder of your existing checkout:
+
+```sh
+# 1. Stop the old stack (before pulling the new code)
+docker compose down
+
+# 2. Back up the volume (docker volume ls shows the name, e.g. stremio-ncore-addon_addon-data)
+docker run --rm -v stremio-ncore-addon_addon-data:/addon -v "$PWD":/backup busybox \
+  tar czf /backup/addon-data-backup.tar.gz -C /addon .
+
+# 3. Give the volume and the downloads directory (DOWNLOADS_HOST_DIR, ./downloads by default) to uid 65532
+docker run --rm -v stremio-ncore-addon_addon-data:/addon busybox chown -R 65532:65532 /addon
+sudo chown -R 65532:65532 ./downloads
+
+# 4. Pull the new code and start it
+git pull
+docker compose up -d --build
+```
+
+To roll back, run `docker compose down`, check out the 0.10 release (`git fetch --tags && git checkout 0.10.0`), chown the volume and the downloads directory back to root (`chown -R 0:0`) and run `docker compose up -d`. The Go server leaves Drizzle's migration table alone, so the TypeScript image can read the database until the first new Go migration is applied. See [server/README.md](./server/README.md) for details.
+
+## Development
+
+- `server/` is the Go server (API, manifest, streams, playback). See [server/README.md](./server/README.md) for its layout, commands and Docker setup.
+- `client/` is the React web UI. From `client/`: `pnpm dev` (Vite dev server), `pnpm check`, `pnpm test`, `pnpm build`, and `pnpm api:types` to regenerate the API types from `server/openapi.yaml`.
+- `docker compose up -d --build` in the repo root builds and starts both containers.
+- `docker buildx bake` in the repo root builds both images; `pnpm release` in `client/` does the same with `--push`.
+
 ## TorBox
 
 Instead of downloading torrents on your own server, the addon can hand them to [TorBox](https://torbox.app) and stream from TorBox's servers.

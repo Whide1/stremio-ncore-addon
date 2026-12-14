@@ -4,11 +4,12 @@
 
 ```yaml
 services:
-  stremio-ncore-addon:
-    image: detarkende/stremio-ncore-addon:0.9.0
+  server:
+    image: detarkende/stremio-ncore-addon:latest
     environment:
       - NCORE_USERNAME=
       - NCORE_PASSWORD=
+      - CLIENT_URL=http://client:8080
     ports:
       - target: 3000 # Port for HTTP
         published: 3000
@@ -26,11 +27,26 @@ services:
       - type: bind
         source: /media/share
         target: /addon
+    depends_on:
+      - client
+    restart: unless-stopped
+
+  # The web UI. The server proxies to it, so it publishes no port.
+  client:
+    image: detarkende/stremio-ncore-addon-client:latest
     restart: unless-stopped
 ```
 
+The addon is two containers. The `server` is the only one you expose; it answers the API, the manifest and the streams, and proxies every other page to the `client` (the web UI) at `CLIENT_URL`.
+
+The `server` runs as uid 65532, not root. The directory you mount at `/addon` must be owned by that user, or the addon exits at startup with an error naming the directory:
+
+```sh
+sudo chown -R 65532:65532 /media/share
+```
+
 > [!WARNING]
-> Until the addon hadn't reached V1, it is **NOT RECOMMENDED** to use the `latest` image tag.
+> The samples use the `latest` tag. Until the addon reaches V1, consider pinning a version tag instead (the same tag on both images).
 >
 > Upgrading to newer minor versions might need manual changes (e.g. changing environment variables or volumes), it could lead to downtime.
 >
@@ -47,6 +63,7 @@ services:
 
 | Variable name   | Description                                                                                                                                                                                                                                                                                         |
 | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CLIENT_URL`    | URL of the web UI container (an http or https URL). Set it to `http://client:8080` as in the sample. Without it, the server answers every page with `503 web UI not configured: set CLIENT_URL`. |
 | `PORT`          | Port where the server will run. If you change this, don't forget to change the target port as well.                                                                                                                                                                                                 |
 | `HTTPS_PORT`    | Port where the HTTPS server will run. If you change this, don't forget to change the target port as well. (If you put the addon behind a reverse proxy to get HTTPS, you don't need to expose this port at all, but if you choose to setup the addon in "local only" mode, then this is necessary). |
 | `ADDON_DIR`     | The directory where the addon will place all its files. If you use docker, the default value is `/addon` and you should instead change where the volume is mounted, but if you run it without docker, then you have to supply this manually                                                         |

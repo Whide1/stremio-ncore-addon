@@ -111,21 +111,28 @@ Click on the import button, then import the following configuration text.
 ```yml
 name: stremio-ncore-addon
 services:
-  stremio-ncore-addon:
+  server:
     environment:
+      - CLIENT_URL=http://client:8080
       - NCORE_USERNAME=
-    image: detarkende/stremio-ncore-addon:0.9.0
+      - NCORE_PASSWORD=
+    image: detarkende/stremio-ncore-addon:latest
     ports:
       - target: 3000
         published: 3000
         protocol: tcp
       - target: 6881
         published: 42069
+    depends_on:
+      - client
     restart: unless-stopped
     volumes:
       - type: bind
         source: /DATA/AppData/stremio-ncore-addon
         target: /addon
+  client:
+    image: detarkende/stremio-ncore-addon-client:latest
+    restart: unless-stopped
 x-casaos:
   icon: https://github.com/detarkende/stremio-ncore-addon/blob/master/client/public/stremio-ncore-addon-logo-rounded.png?raw=true
   scheme: https
@@ -134,6 +141,13 @@ x-casaos:
 ```
 
 </details>
+
+The addon runs as uid 65532, so the folder you chose in `source` (`/DATA/AppData/stremio-ncore-addon`) must belong to that user. Create it and fix its owner in the CasaOS terminal before you submit:
+
+```sh
+sudo mkdir -p /DATA/AppData/stremio-ncore-addon
+sudo chown -R 65532:65532 /DATA/AppData/stremio-ncore-addon
+```
 
 Click submit, then fill the App settings.
 

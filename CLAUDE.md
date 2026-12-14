@@ -6,18 +6,20 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A self-hostable Stremio addon that streams torrents from nCore, the Hungarian private tracker. The addon logs in with the owner's nCore account, lists and ranks torrents for a title by each user's language and resolution preferences, and plays them in one of two ways. It either downloads the torrent locally and seeds it back to nCore, or it hands the torrent to TorBox and streams from TorBox's CDN. Several Stremio users share one nCore account through per-user API tokens. A React web UI handles setup, settings, users and torrent management.
 
-## Server and client
+## Architecture
 
-- `server`: the Go server (chi, goose, anacrolix torrent client, modernc SQLite). It replaced the original TypeScript server (v0.10 and earlier; see the git history and tags). Its Docker setup is `server/Dockerfile` and `compose.go.yaml`. `server/README.md` covers its layout, dev setup and the **list of deliberate behavioural differences from the TypeScript server**. Keep that list current when you add a difference.
-- `client/src`: the React SPA (TanStack Router/Query/Form, HeroUI, Tailwind). The Go server embeds a client-only Vite build (`client/vite.config.ts` → `server/internal/web/dist`, `//go:embed all:dist`) and falls back to `index.html` for SPA routes.
+Two containers, defined in the root `compose.yaml`:
+
+- `server/`: the Go server (chi, goose, anacrolix torrent client, modernc SQLite). It is the only entry point (ports 3000 and 3443, torrent port 6881). It answers `/api/*`, the manifest, streams and playback itself. Any other GET or HEAD path is reverse-proxied to `CLIENT_URL` (compose sets `http://client:8080`) with the `Cookie` and `Authorization` headers stripped: 503 `web UI not configured: set CLIENT_URL` when unset, 502 `web UI unavailable` when the client is down. It replaced the TypeScript server (v0.10 and earlier; see the git history and tags). `server/README.md` covers its layout, dev setup and the **list of deliberate behavioural differences from the TypeScript server**. Keep that list current when you add a difference.
+- `client/`: the React SPA (TanStack Router/Query/Form, HeroUI, Tailwind) with all Node tooling. Its `Dockerfile` serves the Vite build with unprivileged nginx on internal port 8080, with no published port.
 
 ### API contract
 
 `server/openapi.yaml` (OpenAPI **3.1.1**, `additionalProperties: false`) is the hand-written contract for `/api/*`:
 
-- The client's typed fetch layer is generated from it: `pnpm api:types` → `client/src/integrations/api/schema.gen.ts`. Never hand-edit the generated file.
-- The client calls the API through `openapi-fetch` (`client/src/integrations/api/index.ts`, `unwrap`).
-- Shared client types and schemas live in `client/src/shared/`.
+- The client's typed fetch layer is generated from it: `pnpm api:types` (in `client/`) writes `schema.gen.ts` in the client's `integrations/api` folder. Never hand-edit the generated file.
+- The client calls the API through `openapi-fetch` (`index.ts` in the same folder, `unwrap`).
+- Shared client types and schemas live in the client's `shared/` folder.
 - `server/contract_test.go` validates every operation against the spec, and fails if a route is missing or unspecified.
 - CI fails if `schema.gen.ts` is stale.
 
@@ -25,9 +27,10 @@ A self-hostable Stremio addon that streams torrents from nCore, the Hungarian pr
 
 ### Go server shape
 
-- `main.go` and `router.go` are at the module root, with no `cmd/`. Everything else is `internal/<module>`, roughly one package per TS module (`auth`, `config`, `ncore`, `stream`, `torbox`, `torrentengine`, `playback`, and so on).
+- `main.go` and `router.go` are at the module root, with no `cmd/`. Everything else is `internal/<module>` (`auth`, `config`, `ncore`, `stream`, `torbox`, `torrentengine`, `playback`, `web` for the proxy, and so on).
 - Migrations use goose with its own `goose_db_version` table. A baseline migration adopts a database created by the TS server. Drizzle's `__drizzle_migrations` table is only read, never written, so users can roll back to the TS image until the first new goose migration.
 - The image is distroless `static-debian13:nonroot` (uid 65532) and needs `CGO_ENABLED=0`. At startup the server checks that `ADDON_DIR`, `config/` and `downloads/` are writable.
+- The placeholder video and logo are embedded (`internal/static`), so playback never depends on the client container.
 - The TorBox client is hand-written. Do **not** use `torbox-sdk-go`: it prints requests, including the Bearer API key, to stdout.
 
 ## Commands
@@ -40,24 +43,26 @@ pnpm fmt:fix && pnpm lint:fix
 pnpm test                      # vitest: client project (Playwright chromium)
 pnpm vitest run path/to/file.test.ts           # single file
 pnpm vitest run -t "test name"                 # single test by name
-pnpm build                     # client-only build into server/internal/web/dist
+pnpm knip                      # unused code and dependencies
+pnpm build                     # Vite build into client/dist
 pnpm dev                       # Vite dev server proxying /api etc. to the Go server on :3000
-pnpm api:types                 # regenerate the client API types from openapi.yaml
+pnpm api:types                 # regenerate the client API types from ../server/openapi.yaml
 ```
 
-Run these from `server`:
+From `server/`:
 
 ```sh
-ADDON_DIR=./addon-dev go run .            # also needs NCORE_USERNAME / NCORE_PASSWORD
+ADDON_DIR=./addon-dev go run .            # also needs NCORE_USERNAME / NCORE_PASSWORD; add CLIENT_URL=http://localhost:5173 to proxy to `pnpm dev`
 go test -race ./...
 go test -race ./internal/stream -run TestName
 go vet ./... && gofmt -l .
 ```
 
-Build the Go image from the repo root, because the build context is the root:
+From the repo root (Docker):
 
 ```sh
-docker build -f server/Dockerfile -t stremio-ncore-addon-go .
+docker compose up -d --build   # builds and starts server + client; reads .env
+docker buildx bake             # builds both release images (TAG selects the tag); `pnpm release` in client/ adds --push
 ```
 
 ## Git workflow
