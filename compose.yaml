@@ -1,16 +1,18 @@
-# The Go server image. It uses the same volume names as compose.yaml, so run
-# only one of the two at a time. Switching: see server/README.md.
+# The addon: the Go server (the only published entry point) and the web UI
+# container it proxies to. The volume name addon-data matches the old
+# single-container compose.yaml, so an upgrade keeps its data.
 services:
-  stremio-ncore-addon:
-    build:
-      context: .
-      dockerfile: server/Dockerfile
-    image: stremio-ncore-addon-go:local
+  server:
+    build: ./server
+    image: stremio-ncore-addon:local
+    pull_policy: build
     env_file: .env
     environment:
       # Must stay /addon, the path the volumes below are mounted to.
       # Overrides ADDON_DIR from .env, which would otherwise point at a relative path inside the image.
       ADDON_DIR: /addon
+      # The web UI container, reachable by service name on the compose network.
+      CLIENT_URL: http://client:8080
     ports:
       - target: 3000 # HTTP
         published: 3000
@@ -30,6 +32,15 @@ services:
       - addon-data:/addon # config + torrents
       # Host directory for downloads. Set DOWNLOADS_HOST_DIR, e.g. in .env, to use another location.
       - ${DOWNLOADS_HOST_DIR:-./downloads}:/addon/downloads
+    depends_on:
+      - client
+    restart: unless-stopped
+
+  # Serves the Vite build on internal port 8080; no published port.
+  client:
+    build: ./client
+    image: stremio-ncore-addon-client:local
+    pull_policy: build
     restart: unless-stopped
 
 volumes:

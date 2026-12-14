@@ -1,0 +1,6 @@
+# Build context filter for server/Dockerfile (context: server/).
+**/*_test.go
+**/testdata
+addon-dev
+.env*
+internal/web/dist

@@ -27,7 +27,7 @@ internal/stream/   stream building, ordering, Cinemeta and the stream list route
 internal/manifest/ Stremio manifest routes
 internal/tlsserver/ HTTPS certificates from the local-ip keys endpoint
 internal/static/   the placeholder video and logo the server links to
-internal/web/      the embedded client build (dist/) with the SPA fallback
+internal/web/      reverse proxy to the client container (CLIENT_URL)
 ```
 
 New packages go under `internal/`, one per module (`auth`, `config`, `manifest`, `ncore`, `stream`, `torbox`, `user`, `db`).
@@ -56,31 +56,12 @@ below assume it is set.
 
 ## Frontend
 
-The binary embeds the React client from `internal/web/dist`, which the client-only
-Vite build (`client/vite.config.ts`) writes. Only `dist/.gitkeep` is committed; without a
-build, the server still runs, but pages answer 503 `frontend not built: run pnpm build`.
-
-Build and run the server with its frontend (the first command from the repo root):
-
-```sh
-pnpm build
-go run .              # in server; serves the client at http://localhost:3000
-```
-
-For development, run the Go server and the Vite dev server side by side. Vite serves the
-client with hot reload and forwards `/api`, `/manifest.json`,
-`/torbox-downloading.mp4` and `/stremio-ncore-addon-logo-rounded.png` to the Go server
-on port 3000:
-
-```sh
-go run .              # in server
-pnpm dev              # in the repo root; open the URL Vite prints
-```
-
-Routing: the server's own routes win; any other path serves a file from `dist`, or
-`index.html` (with `Cache-Control: no-cache`) for client-side routes like `/settings`.
-Files under `/assets/` are cached as immutable, and a missing `/assets/*` file is a 404,
-not `index.html`.
+The server does not embed the client. Every GET or HEAD path no route answers is proxied to the
+client container at `CLIENT_URL` (an http or https URL; compose sets `http://client:8080`), without
+the `Cookie` and `Authorization` headers. Unknown `/api/*` paths stay a plain 404, other methods get
+405, an unreachable client gets 502 `web UI unavailable`, and with `CLIENT_URL` unset pages answer
+503 `web UI not configured: set CLIENT_URL`. To use the Vite dev server (`pnpm dev` in `client`),
+set `CLIENT_URL=http://localhost:5173`.
 
 ### Differences from the TypeScript server (≤ 0.10)
 
@@ -105,13 +86,12 @@ Phase 3 (playback, cleanup, HTTPS):
 
 ## Docker
 
-The image is a static binary with the client embedded, on
-`gcr.io/distroless/static-debian13:nonroot` (about 45 MB). Its build context is the repo
-root, because a Node stage first builds the client (`pnpm build`); BuildKit filters
-the context with `Dockerfile.dockerignore`. Build and run it from the repo root:
+The image is a static binary on `gcr.io/distroless/static-debian13:nonroot`. Its build
+context is `server/`, filtered by `server/.dockerignore`; the web UI is a separate image
+(`client/Dockerfile`). Build and run the server alone from the repo root:
 
 ```sh
-docker build -f server/Dockerfile -t stremio-ncore-addon-go .
+docker build -t stremio-ncore-addon-go server
 docker run -p 3000:3000 -p 3443:3443 -p 6881:6881/tcp -p 6881:6881/udp \
   -v sna-go-data:/addon \
   -e NCORE_USERNAME=... -e NCORE_PASSWORD=... stremio-ncore-addon-go
@@ -124,11 +104,11 @@ create it for uid 65532 first:
 
 ```sh
 mkdir -p downloads && sudo chown 65532:65532 downloads   # or your DOWNLOADS_HOST_DIR
-docker compose -f compose.go.yaml up -d --build
+docker compose up -d --build
 ```
 
-`compose.go.yaml` uses the same volume names as the TypeScript image's compose file, so
-the two share the `addon-data` volume and must not run at the same time.
+`compose.yaml` starts both images and uses the `addon-data` volume of the old TypeScript
+compose file.
 
 Ports (the TS image exposes the same numbers, with 6881 as TCP only):
 

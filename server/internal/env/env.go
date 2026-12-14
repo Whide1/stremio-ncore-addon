@@ -37,6 +37,9 @@ type Env struct {
 	CinemetaURL     string
 	LocalIPHostname string
 	LocalIPKeysURL  string
+
+	// ClientURL is where the web UI is served from; nil when CLIENT_URL is unset.
+	ClientURL *url.URL
 }
 
 var logLevels = []string{"debug", "info", "warn", "error", "fatal"}
@@ -64,6 +67,7 @@ func Load(lookup func(string) (string, bool)) (*Env, error) {
 		LocalIPHostname:             p.string("LOCAL_IP_HOSTNAME", "local-ip.medicmobile.org"),
 		LocalIPKeysURL:              p.url("LOCAL_IP_KEYS_URL", "https://local-ip.medicmobile.org/keys"),
 	}
+	e.ClientURL = p.optionalURL("CLIENT_URL")
 	if len(p.errs) > 0 {
 		return nil, errors.Join(p.errs...)
 	}
@@ -173,4 +177,21 @@ func (p *parser) url(key, def string) string {
 		return def
 	}
 	return v
+}
+
+// optionalURL returns the http(s) URL in key, or nil when it is unset or empty.
+func (p *parser) optionalURL(key string) *url.URL {
+	v, ok := p.get(key)
+	if !ok {
+		return nil
+	}
+	if p.url(key, "") == "" {
+		return nil
+	}
+	u, _ := url.Parse(v)
+	if u.Scheme != "http" && u.Scheme != "https" {
+		p.fail(key, "must use http or https, got %q", v)
+		return nil
+	}
+	return u
 }

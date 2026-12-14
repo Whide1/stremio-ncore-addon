@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"io/fs"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -21,7 +20,6 @@ import (
 	"github.com/Whide1/stremio-ncore-addon/server/internal/torrentstore"
 	"github.com/Whide1/stremio-ncore-addon/server/internal/user"
 	"github.com/Whide1/stremio-ncore-addon/server/internal/userapi"
-	"github.com/Whide1/stremio-ncore-addon/server/internal/web"
 )
 
 // Deps are the services the routes need.
@@ -40,8 +38,8 @@ type Deps struct {
 	// Stopping is canceled first on shutdown; playback GETs end then. Nil
 	// never cancels.
 	Stopping context.Context
-	// Web is the built client, served for every path no route matches.
-	Web fs.FS
+	// Web answers every path no route matches (the client proxy).
+	Web http.Handler
 }
 
 // newRouter builds the HTTP routes. Module routes (auth, user, stream, ...)
@@ -77,8 +75,8 @@ func newRouter(d Deps) http.Handler {
 	})
 	manifest.Routes(d.Auth, d.Config)(r)
 	static.Routes()(r)
-	// The client: its files, and index.html for client-side routes.
-	r.NotFound(web.Handler(d.Web).ServeHTTP)
+	// Everything else belongs to the web UI.
+	r.NotFound(d.Web.ServeHTTP)
 
 	return r
 }
