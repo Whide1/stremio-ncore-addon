@@ -25,7 +25,7 @@ services:
         protocol: udp
     volumes:
       - type: bind
-        source: /media/share
+        source: /srv/stremio-ncore-addon/downloads
         target: /addon
     depends_on:
       - client
@@ -39,10 +39,11 @@ services:
 
 The addon is two containers. The `server` is the only one you expose; it answers the API, the manifest and the streams, and proxies every other page to the `client` (the web UI) at `CLIENT_URL`.
 
-The `server` runs as uid 65532, not root. The directory you mount at `/addon` must be owned by that user, or the addon exits at startup with an error naming the directory:
+The `server` runs as uid 65532, not root. The directory you mount at `/addon` must be owned by that user, or the addon exits at startup with an error naming the directory. Use a dedicated directory, not a shared media folder, because the chown takes it away from other services such as Samba or Plex:
 
 ```sh
-sudo chown -R 65532:65532 /media/share
+sudo mkdir -p /srv/stremio-ncore-addon/downloads
+sudo chown -R 65532:65532 /srv/stremio-ncore-addon/downloads
 ```
 
 > [!WARNING]
@@ -80,7 +81,7 @@ sudo chown -R 65532:65532 /media/share
 
 ## Stremio client setup
 
-To add the addon to Stremio follow the [Client Setup Guide](../../client-setup.md).
+To add the addon to Stremio follow the [Client Setup Guide](../../client-setup/client-setup.md).
 
 ## "Local only" setup
 

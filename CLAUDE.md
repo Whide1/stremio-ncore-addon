@@ -62,7 +62,7 @@ From the repo root (Docker):
 
 ```sh
 docker compose up -d --build   # builds and starts server + client; reads .env
-docker buildx bake             # builds both release images (TAG selects the tag); `pnpm release` in client/ adds --push
+docker buildx bake --file docker-bake.hcl   # builds both release images (TAG selects the tag; add `--set '*.platform=linux/amd64' --load` for a local build); `pnpm release` in client/ adds --push
 ```
 
 ## Git workflow

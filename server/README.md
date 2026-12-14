@@ -114,7 +114,7 @@ docker compose up -d --build
 ```
 
 `compose.yaml` has two services, `server` (published ports 3000, 3443 and 42069→6881 tcp/udp, `CLIENT_URL=http://client:8080`) and `client` (the web UI, no published port). It uses the `addon-data` volume of the old TypeScript
-compose file. `docker buildx bake` in the repo root builds both release images.
+compose file. `docker buildx bake --file docker-bake.hcl` in the repo root builds both release images (add `--set '*.platform=linux/amd64' --load` for a local single-platform build).
 
 Ports:
 
@@ -139,12 +139,22 @@ stack takes over the same `addon-data` volume and downloads directory once they 
 (`<project>_addon-data`, where the project is the folder name, for example
 `stremio-ncore-addon_addon-data`).
 
+If you installed from an install guide instead of a git clone (Docker Hub image or CasaOS), the
+steps are the same except for the code: replace your single-service compose file or app with the
+two-service sample from [the advanced guide](../docs/installation-guides/advanced/advanced.md)
+(or the [beginners guides](../docs/installation-guides/beginners/local-only.md)), chown your data
+and downloads directories to 65532, and expect the service to be renamed to `server`.
+
 1. Stop the old stack, before pulling the new code (it flushes the torrent bitfields to the
    database on shutdown):
 
    ```sh
-   docker compose down
+   docker compose down --remove-orphans
    ```
+
+   `--remove-orphans` stops the old `stremio-ncore-addon` container even from the new checkout. If you
+   already ran `git pull`, `git rev-parse HEAD@{1}` (or `git reflog`) gives the previous commit; record
+   that one in step 4 instead of the current one.
 
 2. Back up the volume:
 
@@ -174,7 +184,7 @@ stack takes over the same `addon-data` volume and downloads directory once they 
    back to root and start the old stack again:
 
    ```sh
-   docker compose down
+   docker compose down --remove-orphans
    docker run --rm -v stremio-ncore-addon_addon-data:/addon busybox chown -R 0:0 /addon
    sudo chown -R 0:0 <DOWNLOADS_HOST_DIR>
    git checkout "$(cat ../sna-before-upgrade.txt)"
