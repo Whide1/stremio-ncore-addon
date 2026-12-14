@@ -1,10 +1,9 @@
 import { CopyToClipboard } from '@client/components/copy-to-clipboard';
 import { Text } from '@client/components/text';
-import { apiClient } from '@client/integrations/api';
+import { api, unwrap } from '@client/integrations/api';
+import type { User } from '@client/integrations/api/types';
 import { QueryKeys } from '@client/integrations/tanstack-query/keys';
-import { handleHttpError } from '@client/utils/http';
 import { Button, toast, Tooltip } from '@heroui/react';
-import type { User } from '@server/exports';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { CircleQuestionMarkIcon, RotateCwIcon } from 'lucide-react';
 
@@ -22,12 +21,11 @@ export function Token({
 
   const { mutateAsync } = useMutation({
     mutationFn: async () => {
-      const response = await apiClient.api.users[':userId'].token.$put({
-        param: { userId: `${user.id}` },
-      });
-      if (!response.ok) {
-        await handleHttpError(response);
-      }
+      unwrap(
+        await api.PUT('/api/users/{userId}/token', {
+          params: { path: { userId: user.id } },
+        }),
+      );
     },
   });
 

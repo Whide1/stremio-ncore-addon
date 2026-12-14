@@ -1,4 +1,4 @@
-import type { UserRole } from '@server/exports';
+import type { UserRole } from '@client/shared/user';
 import type { PropsWithChildren } from 'react';
 
 import { Header } from './header/header';

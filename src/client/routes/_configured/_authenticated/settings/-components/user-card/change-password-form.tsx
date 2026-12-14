@@ -1,12 +1,11 @@
 import { useAppForm } from '@client/components/form';
-import { apiClient } from '@client/integrations/api';
-import { handleHttpError } from '@client/utils/http';
-import { Button, toast } from '@heroui/react';
+import { api, unwrap } from '@client/integrations/api';
+import type { User } from '@client/integrations/api/types';
 import {
   updatePasswordSchema,
   type UpdatePasswordRequest,
-  type User,
-} from '@server/exports';
+} from '@client/shared/schemas/user';
+import { Button, toast } from '@heroui/react';
 import { useMutation } from '@tanstack/react-query';
 
 export function ChangePasswordForm({
@@ -20,13 +19,12 @@ export function ChangePasswordForm({
 }) {
   const { mutateAsync } = useMutation({
     mutationFn: async (data: UpdatePasswordRequest) => {
-      const request = await apiClient.api.users[':userId'].password.$put({
-        param: { userId: `${user.id}` },
-        json: data,
-      });
-      if (!request.ok) {
-        await handleHttpError(request);
-      }
+      unwrap(
+        await api.PUT('/api/users/{userId}/password', {
+          params: { path: { userId: user.id } },
+          body: data,
+        }),
+      );
     },
   });
   const form = useAppForm({

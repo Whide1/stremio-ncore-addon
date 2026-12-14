@@ -1,7 +1,7 @@
 import { Text } from '@client/components/text';
+import type { User } from '@client/integrations/api/types';
 import { usersQueryOptions } from '@client/integrations/tanstack-query/queries/users';
 import { Button, Skeleton } from '@heroui/react';
-import type { User } from '@server/exports';
 import { useQuery } from '@tanstack/react-query';
 import type { PropsWithChildren } from 'react';
 

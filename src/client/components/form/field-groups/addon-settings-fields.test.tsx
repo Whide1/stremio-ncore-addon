@@ -1,5 +1,5 @@
+import type { DownloadTarget } from '@client/shared/config';
 import { render } from '@client/test-utils/render';
-import type { DownloadTarget } from '@server/exports';
 
 import { useAppForm } from '../index';
 import { AddonSettingsFields } from './addon-settings-fields';

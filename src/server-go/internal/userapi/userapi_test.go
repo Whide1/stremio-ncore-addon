@@ -126,6 +126,30 @@ func TestCreate(t *testing.T) {
 	}
 }
 
+// The TS server accepts every resolution the filename parser knows, 360P included.
+func TestCreateWith360P(t *testing.T) {
+	e := setup(t)
+	admin := e.adminCookie(t)
+	w := e.do("POST", "/api/users", `{"username":"low","preferredLanguage":"en","preferredResolutions":["360P"],"password":"p"}`, admin)
+	if w.Code != 201 {
+		t.Fatalf("create = %d %q", w.Code, w.Body)
+	}
+	w = e.do("GET", "/api/users", "", admin)
+	var us []user.User
+	if err := json.Unmarshal(w.Body.Bytes(), &us); err != nil {
+		t.Fatalf("list = %d %q", w.Code, w.Body)
+	}
+	for _, u := range us {
+		if u.Username == "low" {
+			if len(u.PreferredResolutions) != 1 || u.PreferredResolutions[0] != user.R360P {
+				t.Fatalf("resolutions = %v", u.PreferredResolutions)
+			}
+			return
+		}
+	}
+	t.Fatalf("created user not listed: %s", w.Body)
+}
+
 func TestBadBodies(t *testing.T) {
 	e := setup(t)
 	admin := e.adminCookie(t)

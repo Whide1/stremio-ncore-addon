@@ -1,19 +1,18 @@
-import { apiClient } from '@client/integrations/api';
-import type { User } from '@server/exports';
+import { api } from '@client/integrations/api';
+import type { User } from '@client/integrations/api/types';
 import { queryOptions } from '@tanstack/react-query';
 
 import { QueryKeys } from '../keys';
 
 async function fetchMe({ signal }: { signal: AbortSignal }): Promise<User | null> {
-  const response = await apiClient.api.users.me.$get({}, { init: { signal } });
-  if (!response.ok) {
-    if (response.status === 401) {
-      return null;
-    } else {
-      throw new Error('Failed to fetch user profile');
-    }
+  const { data, response } = await api.GET('/api/users/me', { signal });
+  if (response.status === 401) {
+    return null;
   }
-  return await response.json();
+  if (data === undefined) {
+    throw new Error('Failed to fetch user profile');
+  }
+  return data;
 }
 
 export const meOrNullQueryOptions = queryOptions({

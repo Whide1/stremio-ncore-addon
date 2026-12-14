@@ -1,9 +1,9 @@
 import { Text } from '@client/components/text';
-import { apiClient } from '@client/integrations/api';
+import { api, unwrap } from '@client/integrations/api';
+import type { TorrentSummary } from '@client/integrations/api/types';
 import { QueryKeys } from '@client/integrations/tanstack-query/keys';
-import { handleHttpError } from '@client/utils/http';
+import { formatBytes } from '@client/shared/format-bytes';
 import { Button, Card, Chip, Label, ProgressBar, toast } from '@heroui/react';
-import { formatBytes, type TorrentSummary } from '@server/exports';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
@@ -21,12 +21,11 @@ export function TorrentCard({
   const queryClient = useQueryClient();
   const { mutateAsync, isPending } = useMutation({
     mutationFn: async () => {
-      const response = await apiClient.api.torrents[':infoHash'].$delete({
-        param: { infoHash: torrent.infoHash },
-      });
-      if (!response.ok) {
-        await handleHttpError(response);
-      }
+      unwrap(
+        await api.DELETE('/api/torrents/{infoHash}', {
+          params: { path: { infoHash: torrent.infoHash } },
+        }),
+      );
     },
   });
 

@@ -1,6 +1,7 @@
 import { languageOptions } from '@client/constants/languages';
 import { resolutionOptions } from '@client/constants/resolutions';
-import { Language, type CreateUserRequest } from '@server/exports';
+import { type CreateUserRequest } from '@client/shared/schemas/user';
+import { Language } from '@client/shared/user';
 
 import { withFieldGroup } from '../index';
 

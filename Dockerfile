@@ -1,7 +1,7 @@
 FROM node:26-trixie-slim AS base
 WORKDIR /app
 
-COPY package.json pnpm-lock.yaml .npmrc pnpm-workspace.yaml ./
+COPY package.json pnpm-lock.yaml .npmrc pnpm-workspace.yaml .pnpmfile.cjs ./
 COPY ./patches ./patches
 
 RUN npm install -g pnpm

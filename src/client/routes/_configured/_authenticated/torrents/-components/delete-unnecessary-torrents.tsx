@@ -1,7 +1,6 @@
 import { Text } from '@client/components/text';
-import { apiClient } from '@client/integrations/api';
+import { api, unwrap } from '@client/integrations/api';
 import { QueryKeys } from '@client/integrations/tanstack-query/keys';
-import { handleHttpError } from '@client/utils/http';
 import { Button, Modal, toast, useOverlayState } from '@heroui/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
@@ -15,13 +14,7 @@ export function DeleteUnnecessaryTorrents({
 }) {
   const queryClient = useQueryClient();
   const deleteMutation = useMutation({
-    mutationFn: async () => {
-      const response = await apiClient.api.torrents.unnecessary.$delete();
-      if (!response.ok && response.status !== 500) {
-        await handleHttpError(response);
-      }
-      return await response.json();
-    },
+    mutationFn: async () => unwrap(await api.DELETE('/api/torrents/unnecessary')),
   });
 
   const state = useOverlayState({

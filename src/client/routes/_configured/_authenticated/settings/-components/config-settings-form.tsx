@@ -1,24 +1,20 @@
 import { useAppForm } from '@client/components/form';
 import { AddonSettingsFields } from '@client/components/form/field-groups/addon-settings-fields';
-import { apiClient } from '@client/integrations/api';
+import { api, unwrap } from '@client/integrations/api';
+import type { Configuration } from '@client/integrations/api/types';
 import { configQueryOptions } from '@client/integrations/tanstack-query/queries/config';
-import { handleHttpError } from '@client/utils/http';
-import { toast } from '@heroui/react';
 import {
   updateConfigSchema,
-  type Configuration,
   type UpdateConfigRequest,
-} from '@server/exports';
+} from '@client/shared/schemas/config';
+import { toast } from '@heroui/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 export function ConfigSettingsForm({ config }: { config: Configuration }) {
   const queryClient = useQueryClient();
   const { mutateAsync } = useMutation({
     mutationFn: async (values: UpdateConfigRequest) => {
-      const response = await apiClient.api.config.$put({ json: values });
-      if (!response.ok) {
-        await handleHttpError(response);
-      }
+      unwrap(await api.PUT('/api/config', { body: values }));
     },
   });
   const form = useAppForm({

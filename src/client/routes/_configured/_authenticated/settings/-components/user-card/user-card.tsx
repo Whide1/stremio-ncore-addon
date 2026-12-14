@@ -1,5 +1,5 @@
+import type { User as UserType } from '@client/integrations/api/types';
 import { Avatar, Button, Card, Dropdown, Label } from '@heroui/react';
-import { type User as UserType } from '@server/exports';
 import { EllipsisVerticalIcon } from 'lucide-react';
 import { useState } from 'react';
 

@@ -1,10 +1,10 @@
 import { useAppForm } from '@client/components/form';
 import { UpdateUserFields } from '@client/components/form/field-groups/update-user-fields';
-import { apiClient } from '@client/integrations/api';
+import { api, unwrap } from '@client/integrations/api';
+import type { User } from '@client/integrations/api/types';
 import { QueryKeys } from '@client/integrations/tanstack-query/keys';
-import { handleHttpError } from '@client/utils/http';
+import { updateUserSchema, type UpdateUserRequest } from '@client/shared/schemas/user';
 import { Button, toast } from '@heroui/react';
-import { updateUserSchema, type UpdateUserRequest, type User } from '@server/exports';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 export function EditUserForm({
@@ -19,14 +19,12 @@ export function EditUserForm({
   const queryClient = useQueryClient();
   const { mutateAsync } = useMutation({
     mutationFn: async (data: UpdateUserRequest) => {
-      const request = await apiClient.api.users[':userId'].$put({
-        param: { userId: `${user.id}` },
-        json: data,
-      });
-      if (!request.ok) {
-        await handleHttpError(request);
-      }
-      return await request.json();
+      return unwrap(
+        await api.PUT('/api/users/{userId}', {
+          params: { path: { userId: user.id } },
+          body: data,
+        }),
+      );
     },
   });
   const form = useAppForm({

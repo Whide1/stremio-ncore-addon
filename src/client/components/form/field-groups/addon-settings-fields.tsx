@@ -1,4 +1,4 @@
-import type { DownloadTarget } from '@server/exports';
+import type { DownloadTarget } from '@client/shared/config';
 
 import { withFieldGroup } from '../index';
 

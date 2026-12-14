@@ -463,7 +463,7 @@ components:
       enum: [en, hu]
     Resolution:
       type: string
-      enum: [480P, 540P, 576P, 720P, 1080P, 2160P]
+      enum: [360P, 480P, 540P, 576P, 720P, 1080P, 2160P]
     DownloadTarget:
       type: string
       enum: [local, torbox]

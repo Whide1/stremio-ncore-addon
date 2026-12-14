@@ -7,6 +7,20 @@ export default defineConfig({
     {
       files: ['./src/client/**/*.{ts,tsx}'],
       plugins: ['react'],
+      rules: {
+        // The client talks to the server only through the OpenAPI contract.
+        'no-restricted-imports': [
+          'error',
+          {
+            patterns: [
+              {
+                group: ['@server/*'],
+                message: 'Use the generated API types in @client/integrations/api.',
+              },
+            ],
+          },
+        ],
+      },
     },
     {
       files: ['./src/server/**/*.ts'],

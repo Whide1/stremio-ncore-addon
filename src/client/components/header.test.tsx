@@ -10,8 +10,8 @@ vi.mock('./logout-button', () => ({
   LogoutButton: () => <button>Logout</button>,
 }));
 
+import { UserRole } from '@client/shared/user';
 import { render } from '@client/test-utils/render';
-import { UserRole } from '@server/exports';
 
 import { Header } from './header/header';
 

@@ -1,4 +1,4 @@
-import { UserRole } from '@server/exports';
+import { UserRole } from '@client/shared/user';
 import { createFileRoute } from '@tanstack/react-router';
 
 import { ConfigSettings } from './-components/config-settings';

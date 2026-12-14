@@ -1,5 +1,5 @@
 import type { SelectOption } from '@client/components/form/fields/select';
-import { Language } from '@server/exports';
+import { Language } from '@client/shared/user';
 
 const languageLabelMap: Record<Language, string> = {
   [Language.EN]: 'English',
