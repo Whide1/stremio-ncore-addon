@@ -6,7 +6,9 @@
   "scripts": {
     "typecheck": "tsc --noEmit --project tsconfig.app.json && tsc --noEmit --project tsconfig.test.json",
     "build": "vite build",
+    "build:client": "vite build --config vite.client.config.ts && touch src/server-go/internal/web/dist/.gitkeep",
     "dev": "NODE_ENV=development node --import tsx/esm --env-file .env src/server/index.ts",
+    "dev:go": "vite --config vite.client.config.ts",
     "preview": "NODE_ENV=production node --env-file .env --enable-source-maps dist/server.js",
     "start": "NODE_ENV=production node dist/server.js",
     "check": "pnpm fmt:check && pnpm lint:check && pnpm typecheck",

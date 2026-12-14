@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/anacrolix/torrent/bencode"
 	"github.com/anacrolix/torrent/metainfo"
@@ -30,6 +31,14 @@ import (
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/user"
 )
 
+// testWeb stands in for the built client in the test routers.
+var testWeb = fstest.MapFS{
+	"index.html":           {Data: []byte(testIndexHTML)},
+	"assets/app-abc123.js": {Data: []byte("app")},
+}
+
+const testIndexHTML = `<!doctype html><title>spa</title>`
+
 func testRouter(t *testing.T) http.Handler {
 	t.Helper()
 	return testRouterWith(t, nil)
@@ -41,6 +50,7 @@ func testRouterWith(t *testing.T, onChange func(*config.Config)) http.Handler {
 	users := &user.Store{DB: d}
 	return newRouter(Deps{
 		OnConfigChange: onChange,
+		Web:            testWeb,
 		Auth:           &auth.Auth{Users: users, Sessions: &auth.Sessions{DB: d}},
 		Users:          users,
 		Config:         &config.Store{DB: d, Users: users, HTTPSPort: 3443, LocalIPHostname: "local-ip.medicmobile.org"},
@@ -87,6 +97,72 @@ func TestUnknownRouteIs404(t *testing.T) {
 
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404", rec.Code)
+	}
+}
+
+func TestUnknownAPIRouteKeepsPlain404(t *testing.T) {
+	h := testRouter(t)
+	for _, method := range []string{http.MethodGet, http.MethodPost} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(method, "/api/nope", nil))
+		// Unchanged from before the SPA fallback: chi's default 404.
+		if rec.Code != http.StatusNotFound || rec.Body.String() != "404 page not found\n" ||
+			rec.Header().Get("Content-Type") != "text/plain; charset=utf-8" {
+			t.Errorf("%s /api/nope = %d %q %q", method, rec.Code, rec.Header().Get("Content-Type"), rec.Body)
+		}
+	}
+}
+
+func TestSPAFallback(t *testing.T) {
+	h := testRouter(t)
+	for _, p := range []string{"/", "/settings", "/torrents/x"} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, p, nil))
+		if rec.Code != http.StatusOK || rec.Body.String() != testIndexHTML || rec.Header().Get("Cache-Control") != "no-cache" {
+			t.Errorf("%s = %d %q", p, rec.Code, rec.Body)
+		}
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/assets/gone.js", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("missing asset = %d, want 404", rec.Code)
+	}
+}
+
+func TestSPADoesNotShadowRoutes(t *testing.T) {
+	h := fixtureRouter(t, dbtest.Fixture(t))
+	for path, want := range map[string]string{
+		"/manifest.json": `"id"`,
+		"/api/auth/aliceapitoken0000000000000000000/manifest.json": `Logged in as alice.`,
+		"/api/health": `{"status":"ok"}`,
+	} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("%s = %d %q", path, rec.Code, rec.Body)
+		}
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/torbox-downloading.mp4", nil))
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "video/mp4" {
+		t.Errorf("placeholder = %d %q", rec.Code, rec.Header().Get("Content-Type"))
+	}
+	// Stream and play routes answer for themselves (here 401 for a bad token).
+	for _, path := range []string{
+		"/api/auth/badtoken/stream/movie/tt1.json",
+		"/api/auth/badtoken/stream?infoHash=abc",
+	} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Body.String() == testIndexHTML {
+			t.Errorf("%s served index.html", path)
+		}
+	}
+	// A method a route does not take is still 405, not the SPA.
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodDelete, "/manifest.json", nil))
+	if rec.Code != http.StatusMethodNotAllowed {
+		t.Errorf("DELETE /manifest.json = %d, want 405", rec.Code)
 	}
 }
 
@@ -210,6 +286,7 @@ func fixtureRouter(t *testing.T, d *sql.DB) http.Handler {
 		Torbox:   &torbox.Client{BaseURL: "http://127.0.0.1:1"},
 		Ncore:    ncore.New("http://127.0.0.1:1", "u", "p"),
 		Cinemeta: &stream.Cinemeta{BaseURL: "http://127.0.0.1:1"},
+		Web:      testWeb,
 	})
 }
 
@@ -279,6 +356,7 @@ func torrentsRouter(d *sql.DB, store *torrentstore.Store) http.Handler {
 		Ncore:    ncore.New("http://127.0.0.1:1", "u", "p"),
 		Cinemeta: &stream.Cinemeta{BaseURL: "http://127.0.0.1:1"},
 		Torrents: store,
+		Web:      testWeb,
 	})
 }
 

@@ -29,6 +29,8 @@ internal/ncore/    nCore client (login, search, details) and torrent model
 internal/stream/   stream building, ordering, Cinemeta and the stream list route
 internal/manifest/ Stremio manifest routes
 internal/tlsserver/ HTTPS certificates from the local-ip keys endpoint
+internal/static/   the placeholder video and logo the server links to
+internal/web/      the embedded client build (dist/) with the SPA fallback
 scripts/           compare-streams.sh, the parity check below
 ```
 
@@ -51,6 +53,34 @@ go run .              # needs NCORE_USERNAME and NCORE_PASSWORD
 go test -race ./...
 go vet ./...
 ```
+
+## Frontend
+
+The binary embeds the React client from `internal/web/dist`, which the client-only
+Vite build (`vite.client.config.ts`) writes. Only `dist/.gitkeep` is committed; without a
+build, the server still runs, but pages answer 503 `frontend not built: run pnpm build:client`.
+
+Build and run the server with its frontend (the first command from the repo root):
+
+```sh
+pnpm build:client
+go run .              # in src/server-go; serves the client at http://localhost:3000
+```
+
+For development, run the Go server and the Vite dev server side by side. Vite serves the
+client with hot reload and forwards `/api`, `/manifest.json`,
+`/torbox-downloading.mp4` and `/stremio-ncore-addon-logo-rounded.png` to the Go server
+on port 3000:
+
+```sh
+go run .              # in src/server-go
+pnpm dev:go           # in the repo root; open the URL Vite prints
+```
+
+Routing: the server's own routes win; any other path serves a file from `dist`, or
+`index.html` (with `Cache-Control: no-cache`) for client-side routes like `/settings`.
+Files under `/assets/` are cached as immutable, and a missing `/assets/*` file is a 404,
+not `index.html`.
 
 ## Parity check
 
@@ -78,6 +108,8 @@ It prints `OK <id>` per match, or a unified diff, and exits 1 on any difference 
 - nCore login, search and hit-and-run requests have a 10 s deadline and details requests a 5 s deadline. The TS server has none.
 - Search results use an in-memory cache with a 15-minute lifetime and a usability predicate (unusable results are not reused).
 - JSON bodies escape `&` as `\u0026` (Go's `encoding/json`); the decoded content is identical.
+- Unknown `/api/*` paths return a plain-text 404 (`404 page not found`), where the TS server
+  returns `index.html` for GETs.
 - Invalid requests that the TS server answers with a 400 get a plain-text 400 body.
 - 500 bodies for unexpected internal errors carry the Go error text. The TS server returns generic messages such as `fetch failed`.
 
