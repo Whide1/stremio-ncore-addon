@@ -1,21 +1,19 @@
 import { Text } from '@client/components/text';
-import { apiClient } from '@client/integrations/api';
+import { api, unwrap } from '@client/integrations/api';
+import type { User } from '@client/integrations/api/types';
 import { QueryKeys } from '@client/integrations/tanstack-query/keys';
-import { handleHttpError } from '@client/utils/http';
 import { Button, toast } from '@heroui/react';
-import { type User } from '@server/exports';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 export function DeleteUser({ user, onClose }: { user: User; onClose: () => void }) {
   const queryClient = useQueryClient();
   const { mutateAsync } = useMutation({
     mutationFn: async () => {
-      const response = await apiClient.api.users[':userId'].$delete({
-        param: { userId: `${user.id}` },
-      });
-      if (!response.ok) {
-        await handleHttpError(response);
-      }
+      unwrap(
+        await api.DELETE('/api/users/{userId}', {
+          params: { path: { userId: user.id } },
+        }),
+      );
     },
   });
 

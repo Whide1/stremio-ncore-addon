@@ -1,6 +1,5 @@
-import { apiClient } from '@client/integrations/api';
+import { api, unwrap } from '@client/integrations/api';
 import { QueryKeys } from '@client/integrations/tanstack-query/keys';
-import { handleHttpError } from '@client/utils/http';
 import { Button, toast } from '@heroui/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
@@ -11,10 +10,9 @@ export function LogoutButton() {
   const router = useRouter();
   const { mutateAsync } = useMutation({
     mutationFn: async () => {
-      const response = await apiClient.api.logout.$post();
-      const isSuccess = response.ok || response.status === 401;
-      if (!isSuccess) {
-        await handleHttpError(response);
+      const result = await api.POST('/api/logout');
+      if (result.response.status !== 401) {
+        unwrap(result);
       }
     },
   });

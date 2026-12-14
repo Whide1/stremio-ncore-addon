@@ -1,5 +1,4 @@
 import { render } from '@client/test-utils/render';
-import { handleHttpError } from '@client/utils/http';
 
 import { AddonUrl } from './addon-url';
 import { Text } from './text';
@@ -33,18 +32,5 @@ describe('basic client components', () => {
     const code = screen.getByText(url);
     await code.click();
     expect(code).toHaveClass('wrap-break-word');
-  });
-
-  it('should throw the response body from handleHttpError', async () => {
-    await expect(
-      handleHttpError(new Response('Request failed', { status: 500 })),
-    ).rejects.toThrow('Request failed');
-  });
-
-  it('should fall back to the status when the response body cannot be read', async () => {
-    const response = new Response(null, { status: 503 });
-    vi.spyOn(response, 'text').mockRejectedValueOnce(new Error('read failed'));
-
-    await expect(handleHttpError(response)).rejects.toThrow('HTTP error. Status: 503');
   });
 });

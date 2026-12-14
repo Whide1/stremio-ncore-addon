@@ -1,6 +1,6 @@
 import { Text } from '@client/components/text';
+import type { TorrentFileSummary, TorrentSummary } from '@client/integrations/api/types';
 import { Label, ProgressBar } from '@heroui/react';
-import type { TorrentFileSummary, TorrentSummary } from '@server/exports';
 
 export function TorrentFile({
   torrent,

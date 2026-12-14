@@ -1,6 +1,6 @@
 import { AddonUrl } from '@client/components/addon-url';
 import { Text } from '@client/components/text';
-import { apiClient } from '@client/integrations/api';
+import { manifestUrl } from '@client/integrations/api';
 import { configQueryOptions } from '@client/integrations/tanstack-query/queries/config';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
@@ -16,14 +16,11 @@ function RouteComponent() {
 
   const { localUrl, remoteUrl } = config;
 
-  const manifestUrl = apiClient.api.auth[':token']['manifest.json'].$url({
-    param: { token: me.token },
-  });
+  const manifest = manifestUrl(me.token);
+  const { origin } = window.location;
 
-  const localManifestUrl = manifestUrl.toString().replace(manifestUrl.origin, localUrl);
-  const remoteManifestUrl = remoteUrl
-    ? manifestUrl.toString().replace(manifestUrl.origin, remoteUrl)
-    : null;
+  const localManifestUrl = manifest.replace(origin, localUrl);
+  const remoteManifestUrl = remoteUrl ? manifest.replace(origin, remoteUrl) : null;
 
   return (
     <div className="flex justify-center pt-3">

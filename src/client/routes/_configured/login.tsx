@@ -1,9 +1,8 @@
 import { useAppForm } from '@client/components/form';
 import { Text } from '@client/components/text';
-import { apiClient } from '@client/integrations/api';
+import { api, unwrap } from '@client/integrations/api';
 import { meOrNullQueryOptions } from '@client/integrations/tanstack-query/queries/me';
 import { loginSchema, type LoginCredentials } from '@client/shared/schemas/login';
-import { handleHttpError } from '@client/utils/http';
 import { Form, toast } from '@heroui/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute, redirect, useRouter } from '@tanstack/react-router';
@@ -24,13 +23,12 @@ function RouteComponent() {
   const firstFieldRef = useRef<HTMLInputElement>(null);
   const { mutateAsync } = useMutation({
     mutationFn: async (values: LoginCredentials) => {
-      const response = await apiClient.api.login.$post(
-        { json: values },
-        { init: { signal: AbortSignal.timeout(6_000) } }, // 6 second timeout
+      unwrap(
+        await api.POST('/api/login', {
+          body: values,
+          signal: AbortSignal.timeout(6_000), // 6 second timeout
+        }),
       );
-      if (!response.ok) {
-        await handleHttpError(response);
-      }
     },
   });
   const queryClient = useQueryClient();

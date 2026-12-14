@@ -1,6 +1,6 @@
 import { Text } from '@client/components/text';
+import type { DeleteUnnecessaryTorrentsResponse } from '@client/integrations/api/types';
 import { Alert, Button, Modal } from '@heroui/react';
-import type { DeleteUnnecessaryTorrentsResponse } from '@server/exports';
 
 export function DeletionResultsModal({
   result,

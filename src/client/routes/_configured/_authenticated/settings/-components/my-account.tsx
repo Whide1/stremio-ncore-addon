@@ -1,5 +1,5 @@
 import { Text } from '@client/components/text';
-import type { User } from '@server/exports';
+import type { User } from '@client/integrations/api/types';
 
 import { UserCard } from './user-card/user-card';
 

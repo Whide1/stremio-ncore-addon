@@ -2,7 +2,7 @@ import { useAppForm } from '@client/components/form';
 import { AddonSettingsFields } from '@client/components/form/field-groups/addon-settings-fields';
 import { CreateUserFields } from '@client/components/form/field-groups/create-user-fields';
 import { Text } from '@client/components/text';
-import { apiClient } from '@client/integrations/api';
+import { api, unwrap } from '@client/integrations/api';
 import { isConfiguredQueryOptions } from '@client/integrations/tanstack-query/queries/config';
 import { type DownloadTarget } from '@client/shared/config';
 import {
@@ -10,10 +10,7 @@ import {
   type CreateConfigRequest,
 } from '@client/shared/schemas/config';
 import { Language, Resolution } from '@client/shared/user';
-import { handleHttpError } from '@client/utils/http';
 import { Card, Form, toast } from '@heroui/react';
-// TODO(task 3): the casts to Server* types go away with the generated API types.
-import type { CreateConfigRequest as ServerCreateConfigRequest } from '@server/exports';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute, redirect, useRouter } from '@tanstack/react-router';
 import { useLayoutEffect, useRef } from 'react';
@@ -43,13 +40,12 @@ function RouteComponent() {
 
   const { mutateAsync } = useMutation({
     mutationFn: async (values: CreateConfigRequest) => {
-      const response = await apiClient.api.config.$post(
-        { json: values as ServerCreateConfigRequest },
-        { init: { signal: AbortSignal.timeout(6_000) } },
+      unwrap(
+        await api.POST('/api/config', {
+          body: values,
+          signal: AbortSignal.timeout(6_000),
+        }),
       );
-      if (!response.ok) {
-        await handleHttpError(response);
-      }
     },
   });
 

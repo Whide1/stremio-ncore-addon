@@ -4,13 +4,10 @@ import {
   createUserFormDefaultValues,
 } from '@client/components/form/field-groups/create-user-fields';
 import { Text } from '@client/components/text';
-import { apiClient } from '@client/integrations/api';
+import { api, unwrap } from '@client/integrations/api';
 import { QueryKeys } from '@client/integrations/tanstack-query/keys';
 import { createUserSchema, type CreateUserRequest } from '@client/shared/schemas/user';
-import { handleHttpError } from '@client/utils/http';
 import { Button, Card, toast } from '@heroui/react';
-// TODO(task 3): the casts to Server* types go away with the generated API types.
-import type { CreateUserRequest as ServerCreateUserRequest } from '@server/exports';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { PlusIcon } from 'lucide-react';
 import { useState } from 'react';
@@ -34,12 +31,7 @@ function CreateUserForm({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient();
   const { mutateAsync } = useMutation({
     mutationFn: async (data: CreateUserRequest) => {
-      const response = await apiClient.api.users.$post({
-        json: data as ServerCreateUserRequest,
-      });
-      if (!response.ok) {
-        await handleHttpError(response);
-      }
+      unwrap(await api.POST('/api/users', { body: data }));
     },
   });
   const form = useAppForm({
