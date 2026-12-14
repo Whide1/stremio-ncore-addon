@@ -21,6 +21,8 @@ import (
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/ncore"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/stream"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/torbox"
+	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/torrentengine"
+	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/torrentstore"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/user"
 )
 
@@ -49,6 +51,30 @@ func run() error {
 	defer func() { _ = database.Close() }()
 
 	users := &user.Store{DB: database}
+	ncoreClient := ncore.New(cfg.NcoreURL, cfg.NcoreUsername, cfg.NcorePassword)
+
+	// The engine reports bitfields through the store, which needs the engine.
+	store := &torrentstore.Store{
+		DB:           database,
+		Ncore:        torrentstore.NewNcoreSource(ncoreClient),
+		DownloadsDir: cfg.DownloadsDir,
+	}
+	engine, err := torrentengine.New(torrentengine.Config{
+		DownloadsDir:   cfg.DownloadsDir,
+		ListenPort:     cfg.TorrentPort,
+		UTP:            cfg.UTPEnabled,
+		PreloadTorrent: cfg.PreloadTorrentThreshold,
+		PreloadFile:    cfg.PreloadTorrentFileThreshold,
+		OnBitfield:     func(infoHash string, bf torrentengine.Bitfield) { store.SaveBitfield(infoHash, bf) },
+	})
+	if err != nil {
+		return fmt.Errorf("start torrent engine: %w", err)
+	}
+	store.Engine = engine
+	// Closing the engine flushes bitfields through the store, so it must
+	// happen before the database closes (deferred calls run last-in first).
+	defer func() { _ = engine.Close() }()
+
 	srv := &http.Server{
 		Addr: fmt.Sprintf(":%d", cfg.Port),
 		Handler: newRouter(Deps{
@@ -61,8 +87,9 @@ func run() error {
 				LocalIPHostname: cfg.LocalIPHostname,
 			},
 			Torbox:   &torbox.Client{BaseURL: cfg.TorboxAPIURL},
-			Ncore:    ncore.New(cfg.NcoreURL, cfg.NcoreUsername, cfg.NcorePassword),
+			Ncore:    ncoreClient,
 			Cinemeta: &stream.Cinemeta{BaseURL: cfg.CinemetaURL, HTTP: &http.Client{Timeout: 10 * time.Second}},
+			Torrents: store,
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
@@ -74,6 +101,12 @@ func run() error {
 			errCh <- err
 		}
 		close(errCh)
+	}()
+
+	go func() {
+		if err := store.LoadExisting(ctx); err != nil {
+			slog.Error("Failed to load existing torrents", "error", err)
+		}
 	}()
 
 	select {
