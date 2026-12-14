@@ -6,8 +6,7 @@ import react, { reactCompilerPreset } from '@vitejs/plugin-react';
 import type { PluginOption } from 'vite';
 
 /**
- * The client's plugins, shared by the fullstack build (vite.config.ts) and
- * the client-only build for the Go server (vite.client.config.ts).
+ * The client's plugins, used by vite.client.config.ts.
  */
 export const clientPlugins = (): PluginOption[] => [
   devtools(),

@@ -13,15 +13,14 @@ RUN npm install -g pnpm@11.5.1
 
 # .pnpmfile.cjs is recorded in pnpm-lock.yaml, so the frozen install needs it.
 COPY package.json pnpm-lock.yaml .npmrc pnpm-workspace.yaml .pnpmfile.cjs ./
-COPY ./patches ./patches
 # No install scripts: the client build only needs prebuilt packages, not the
-# TS server's native modules.
+# native modules.
 RUN pnpm install --frozen-lockfile --ignore-scripts
 
 COPY tsconfig.json tsconfig.app.json tsconfig.test.json vite.client.config.ts vite.shared.ts ./
 COPY server/openapi.yaml ./server/openapi.yaml
 COPY src/client ./src/client
-RUN pnpm build:client
+RUN pnpm build
 
 FROM --platform=$BUILDPLATFORM golang:1.27.5-trixie AS build
 WORKDIR /src

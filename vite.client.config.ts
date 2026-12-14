@@ -13,8 +13,7 @@ const goRoutes = [
 
 /**
  * Client-only build for the Go server, which embeds the output
- * (server/internal/web). `pnpm build` still builds the client with
- * the TS server through vite.config.ts.
+ * (server/internal/web).
  */
 export default defineConfig({
   root: 'src/client',

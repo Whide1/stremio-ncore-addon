@@ -39,7 +39,7 @@ jobs:
       - name: 'Report coverage summary as comment'
         if: success()
         uses: davelosert/vitest-coverage-report-action@v2
-  server-go:
+  server:
     name: Go server
     runs-on: ubuntu-latest
     steps:

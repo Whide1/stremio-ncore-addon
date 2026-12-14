@@ -1,7 +1,6 @@
 // Package fetch holds the HTTP transports (cache, retry, batch) and the
-// torrent downloader built on them. It mirrors src/server/utils/undici.ts,
-// src/server/utils/batch-interceptor.ts and fetchTorrent in
-// src/server/app/torrent/torrent-file.utils.ts.
+// torrent downloader built on them. It ports the undici cache, the batch interceptor and the
+// torrent fetcher of the TypeScript server (≤ 0.10).
 package fetch
 
 import (

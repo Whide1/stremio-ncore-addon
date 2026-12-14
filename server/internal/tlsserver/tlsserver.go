@@ -1,6 +1,6 @@
 // Package tlsserver provides the HTTPS listener's certificates: the
 // local-ip wildcard certificate, fetched from the local-ip keys endpoint.
-// It mirrors src/server/app/https/https.service.ts.
+// It mirrors the HTTPS service of the TypeScript server (≤ 0.10).
 package tlsserver
 
 import (

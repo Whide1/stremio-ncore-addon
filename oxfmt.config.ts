@@ -10,11 +10,5 @@ export default defineConfig({
   bracketSpacing: true,
   arrowParens: 'always',
   sortImports: {},
-  ignorePatterns: [
-    'pnpm-lock.yaml',
-    'src/server/db/migrations',
-    '**/mocks/**',
-    '**/testdata/**',
-    '**/*.gen.ts',
-  ],
+  ignorePatterns: ['pnpm-lock.yaml', '**/mocks/**', '**/testdata/**', '**/*.gen.ts'],
 });

@@ -1,6 +1,5 @@
 // Package env loads and validates the server configuration from environment
-// variables. It mirrors src/server/env/env.ts so both servers accept the same
-// .env file.
+// variables. It accepts the same .env file as the TypeScript server (≤ 0.10).
 package env
 
 import (

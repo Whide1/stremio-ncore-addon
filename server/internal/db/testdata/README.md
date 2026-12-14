@@ -1,7 +1,7 @@
 # Test fixtures
 
 `drizzle.db` is a SQLite database created and migrated by the real TypeScript
-stack (better-sqlite3 + Drizzle migrations from `src/server/db/migrations`).
+stack (better-sqlite3 + Drizzle migrations of the TypeScript server, v0.10 and earlier).
 It is read-only test input: tests copy it to a temp dir before opening it.
 
 Contents:
@@ -15,6 +15,5 @@ Contents:
 - one configuration row (localIp 192.168.1.10, remoteUrl NULL,
   deleteAfterHitnrun true, cron `0 3 * * *`, target local, no TorBox key)
 
-Regenerate from the repo root:
-
-    node --import tsx/esm server/internal/db/testdata/gen-drizzle-fixture.mts server/internal/db/testdata/drizzle.db
+The fixture was generated from the TypeScript server (v0.10 and earlier, see the git
+tag and history) and is now frozen.
