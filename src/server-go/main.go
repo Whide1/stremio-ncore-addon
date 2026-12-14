@@ -29,6 +29,7 @@ import (
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/torrentengine"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/torrentstore"
 	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/user"
+	"github.com/Whide1/stremio-ncore-addon/src/server-go/internal/web"
 )
 
 func main() {
@@ -123,6 +124,7 @@ func run() error {
 		// Shares the store's nCore source: one nCore client per process.
 		TorboxStore: &torboxstore.Store{DB: database, Torbox: torboxClient, Config: configStore, Ncore: store.Ncore},
 		Stopping:    stopping,
+		Web:         web.Files(),
 	})
 	httpSrv := &http.Server{
 		Addr:              fmt.Sprintf(":%d", cfg.Port),
