@@ -90,6 +90,47 @@ If you're not familiar with selfhosting, follow one of these guides:
 
 [If you know your way around selfhosting and Docker, follow this guide.](./docs/installation-guides/advanced/advanced.md)
 
+## Upgrading from 0.10
+
+0.10 was the last TypeScript release: one container run as root. The addon is now a Go server plus a web UI container (`server` and `client` in `compose.yaml`). It runs as uid 65532, and the compose service was renamed from `stremio-ncore-addon` to `server`, so the old container has to be stopped first or it keeps ports 3000 and 3443 as an orphan. Your data is kept: the `addon-data` volume and the downloads mount have the same names.
+
+The steps are: stop the old stack with `docker compose down --remove-orphans`, back up the volume, chown the volume and the downloads directory to 65532, record your current commit, `git pull`, then `docker compose up -d --build`. The full commands, and how to roll back to the recorded commit, are in [server/README.md](./server/README.md#upgrading-from-010).
+
+## Development
+
+### Running it locally
+
+Both ways read your nCore login from `.env` in the repo root: copy `.env.example` to `.env` and set `NCORE_USERNAME` and `NCORE_PASSWORD`. `make help` lists every target.
+
+**Full stack in Docker** (the same containers a release runs):
+
+```sh
+make downloads-dir   # once: creates the downloads folder owned by uid 65532 (asks for sudo)
+make up              # builds and starts the server and client, at http://localhost:3000
+make logs            # follows the server log
+make down            # stops both containers; the data volume is kept
+```
+
+The downloads folder is `DOWNLOADS_HOST_DIR` from `.env`, or `./downloads`. The server runs as uid 65532 and exits if it can't write there, so `make up` checks the owner first. To try it next to an existing downloads folder, use another one: `make downloads-dir up DOWNLOADS_HOST_DIR=./downloads-go`.
+
+**Development with hot reload:**
+
+```sh
+make install   # once: client dependencies
+make dev       # Go server and Vite dev server together; Ctrl-C stops both
+```
+
+Open http://localhost:3000 (the Go server, forwarding pages to Vite) or http://localhost:5173 (Vite, forwarding the API to Go). Client changes reload instantly; restart `make dev` after server changes. The database and downloads go to `server/addon-dev` (`DEV_ADDON_DIR`), which git ignores. To run the two halves in separate terminals, use `make dev-server` and `make dev-client`.
+
+`make test` runs the Go and client tests, and `make check` runs the format, vet, lint and type checks.
+
+### Project layout
+
+- `server/` is the Go server (API, manifest, streams, playback). See [server/README.md](./server/README.md) for its layout, commands and Docker setup.
+- `client/` is the React web UI. From `client/`: `pnpm dev` (Vite dev server), `pnpm check`, `pnpm test`, `pnpm build`, and `pnpm api:types` to regenerate the API types from `server/openapi.yaml`.
+- `docker compose up -d --build` in the repo root builds and starts both containers.
+- `docker buildx bake --file docker-bake.hcl` in the repo root builds both images (add `--set '*.platform=linux/amd64' --load` for a local build); `pnpm release` in `client/` does the same with `--push`.
+
 ## TorBox
 
 Instead of downloading torrents on your own server, the addon can hand them to [TorBox](https://torbox.app) and stream from TorBox's servers.

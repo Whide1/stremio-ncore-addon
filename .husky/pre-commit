@@ -1,3 +1,3 @@
 #!/bin/sh
 
-pnpm run check
+cd client && pnpm run check

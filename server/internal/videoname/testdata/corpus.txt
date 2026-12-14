@@ -1,0 +1,501 @@
+# Golden corpus for the videoname port. One file name per line; blank and # lines are skipped.
+# --- file names from src/server/mocks/torrents/*/*.torrent ---
+The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.nfo
+The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland
+The.Mentalist.S01E01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S01E02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S01E03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S01E04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S01E05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S01E06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S01E07.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S01E08.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S01E09.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S01E10.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S01E11.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S01E12.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S01E13.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S01E14.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S01E15.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S01E16.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S01E17.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S01E18.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S01E19.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S01E20.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S01E21.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S01E22.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S01E23.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S02E01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S02E02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S02E03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S02E04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S02E05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S02E06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S02E07.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S02E08.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S02E09.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S02E10.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S02E11.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S02E12.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S02E13.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S02E14.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S02E15.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S02E16.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S02E17.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S02E18.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S02E19.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S02E20.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S02E21.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S02E22.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S02E23.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S03E01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S03E02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S03E03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S03E04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S03E05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S03E06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S03E07.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S03E08.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S03E09.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S03E10.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S03E11.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S03E12.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S03E13.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S03E14.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S03E15.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S03E16.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S03E17.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S03E18.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S03E19.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S03E20.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S03E21.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S03E22.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S03E23.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S04E01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S04E02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S04E03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S04E04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S04E05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S04E06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S04E07.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S04E08.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S04E09.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S04E10.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S04E11.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S04E12.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S04E13.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S04E14.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S04E15.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S04E16.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S04E17.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S04E18.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S04E19.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S04E20.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S04E21.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S04E22.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S04E23.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S04E24.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S05E01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S05E02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S05E03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S05E04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S05E05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S05E06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S05E07.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S05E08.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S05E09.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S05E10.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S05E11.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S05E12.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S05E13.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S05E14.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S05E15.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S05E16.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S05E17.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S05E18.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S05E19.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S05E20.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S05E21.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S05E22.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S06E01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S06E02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S06E03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S06E04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S06E05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S06E06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S06E07.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S06E08.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S06E09.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S06E10.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S06E11.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S06E12.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S06E13.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S06E14.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S06E15.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S06E16.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S06E17.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S06E18.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S06E19.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S06E20.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S06E21.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S06E22.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S07E01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S07E02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S07E03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S07E04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S07E05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S07E06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S07E07.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S07E08.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S07E09.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S07E10.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S07E11.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S07E12.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+The.Mentalist.S07E13.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv
+fulcrum-one.battle.after.another.2025.web-sample.mkv
+One.Battle.After.Another.2025.AMZN.WEBRip.x264.HUN-FULCRUM
+fulcrum-one.battle.after.another.2025.web.mkv
+fulcrum-one.battle.after.another.2025.web.nfo
+fulcrum-one.battle.after.another.2025.web.sfv
+# --- names under downloads/ ---
+Nyero.Paros.S10E02.HUN.WEB-DL.1080p.H264-LEGION
+Nyero.Paros.S10E01.HUN.WEB-DL.1080p.H264-LEGION
+Nyero.Paros.S10E02.HUN.WEB-DL.1080p.H264-LEGION.mkv
+nyero.paros.s10e02.hun.web-dl.1080p.h264-legion.nfo
+Nyero.Paros.S10E01.HUN.WEB-DL.1080p.H264-LEGION.mkv
+nyero.paros.s10e01.hun.web-dl.1080p.h264-legion.nfo
+# --- episodes ---
+Show.Name.S01E02.720p.HDTV.x264-GRP
+show name s01e02 1080p
+Show.Name.S01E01E02.1080p.WEB-DL
+Show.Name.S01E01-E03.1080p.WEB-DL
+Show.Name.S01E01-03.1080p.WEB-DL
+Show.Name.S01E01.E02.E03.720p
+Show Name 1x02 720p HDTV
+Show Name 1x02-1x03 720p HDTV
+Show Name 1x02-03 HDTV
+Show.Name.S10E15.1080p.WEB.H264-GRP
+Show.Name.S100E1000.720p
+Show.Name.S2024E01.1080p
+Show.Name.S00E01.Special.1080p.BluRay
+Show.Name.S00E05.720p
+Show.Name.S01E02.Sample.mkv
+Show.Name.S01E02.sample.mkv
+sample.mkv
+Sample
+Show.Name.S01E02.720p-sample.mkv
+Show.Name.S01E02.Extras.1080p
+Show.Name.S01.Extras.720p
+Show.Name.Featurettes.1080p
+Show.Name.Season.1.Episode.2.720p
+Show Name Season 1 Episode 2
+Show.Name.Ep02.720p
+Show.Name.E02.1080p
+Show.Name.S01E02.mkv
+Show.Name.S01E02.2160p.UHD.BluRay.x265
+Show.Name.2024.S01E02.1080p
+Show.Name.(2019).S03E04.1080p
+[Group] Show Name - S01E02 [1080p]
+Show.Name.S01E02E03E04.1080p
+Show.Name.S01.E02.1080p
+Show.Name.S1E2.1080p
+Show.Name.s01.e02.1080p
+Show.Name.S01E02.PROPER.720p.HDTV
+Show.Name.S01E02.REPACK.1080p.WEB
+Show.Name.S01E02-E04.1080p
+Show.Name.S03E14-15.720p
+Show.Name.S03E14E15.720p
+Show.Name.3x14.720p
+Show.Name.03x14.720p
+Show.Name.03x14-03x15.720p
+Show.Name.[3x14].720p
+Show.Name.Part.2.720p
+Show.Name.S01E02.HUN.720p.HDTV.x264-GRP
+Show.Name.S01E02.HUN.ENG.1080p.WEB-DL.H264-GRP
+show.name.s01e02.hun.eng.web-dl.1080p-grp
+show.name.s01e02.hun.720p
+Show.Name.S01E02.hun.eng.720p
+# --- packs and seasons ---
+Show.Name.S01.1080p.BluRay.x264-GRP
+Show.Name.S01.COMPLETE.720p.WEB-DL
+Show.Name.S05.1080p.WEB-DL.DDP5.1.H264-GRP
+Show Name Season 1 1080p
+Show Name Season 01 Complete 720p
+Show.Name.Season.2.1080p.BluRay
+Show.Name.Seasons.1-3.720p
+Show.Name.Season.1-3.720p
+Show.Name.S01-S07.COMPLETE.1080p
+Show.Name.S01-S03.720p.BluRay
+Show.Name.S01-03.720p.BluRay
+Show.Name.S01.S02.S03.720p
+Show.Name.S01+S02.720p
+Show.Name.Complete.Series.1080p.BluRay
+Show.Name.The.Complete.Series.720p
+Show.Name.Complete.Collection.720p
+Show.Name.Complete.Season.1.720p
+Show.Name.Full.Series.720p
+Show.Name.COMPLETE.DVDRip.XviD
+Show.Name.1-3.Seasons.720p
+Show.Name.Series.1.720p.HDTV
+Show.Name.Series.1-4.720p.HDTV
+Show.Name.S01.HUN.ENG.1080p.WEB-DL.H264-GRP
+Show.Name.S02.HUN.720p.HDTV
+Show.Name.1.évad.1080p.WEB-DL.HUN
+Show.Name.1.evad.1080p.WEB-DL.HUN
+Show Name 1. évad 720p
+Show Name 2. évad 1-10. rész 720p
+Show Name 3.evad HUN
+Show.Name.1-3.évad.HUN.720p
+Show.Name.Teljes.évad.HUN.720p
+Show.Name.S1.720p
+Show.Name.S1-S4.720p
+Show.Name.S.01.720p
+Show.Name.Staffel.1.720p.German
+Show.Name.Saison.1.720p.FRENCH
+Show.Name.Temporada.1.720p
+Show.Name.Season.12.720p
+Show.Name.S01.D1.DVD9
+# --- daily, anime, misc ---
+Daily.Show.2024.03.15.720p.WEB.h264-GRP
+Daily.Show.2024-03-15.720p.WEB
+Daily.Show.15.03.2024.720p
+Daily.Show.03.15.2024.720p
+Daily.Show.2024.03.15.Guest.Name.1080p
+Daily Show 2024 03 15 HDTV
+[SubGroup] Anime Name - 012 [1080p].mkv
+[SubGroup] Anime Name - 012v2 [720p].mkv
+[SubGroup] Anime Name - 112 [BD 1080p]
+[SubGroup] Anime Name - 012-013 [1080p]
+[SubGroup] Anime Name S02 - 12 [1080p]
+[SubGroup] Anime Name 2nd Season - 05 [720p]
+[SubGroup] Anime Name - 05 (BD 1920x1080 x264 FLAC)
+Anime.Name.E012.720p
+Anime Name 012 720p
+Anime.Name.Episode.12.1080p
+Anime.Name.OVA.1080p
+Anime.Name.S01.BDRip.1080p.Dual-Audio
+Movie.Name.2019.1080p.BluRay.x264-GRP
+Movie Name (2019) 720p
+Movie.Name.2019.2160p.UHD.BluRay.x265-GRP
+Movie.Name.Part.2.2019.1080p
+Movie.Name.1999.REMASTERED.1080p.BluRay
+2012.2009.1080p.BluRay.x264
+1917.2019.1080p.WEB-DL
+Movie.Name.2019.HUN.1080p.BluRay.x264-GRP
+Movie.Name.2019.HUN.ENG.1080p.BluRay.x264-GRP
+Movie.Name.2019.hun.eng.720p.BluRay
+movie.name.2019.hun.720p
+Movie.Name.2019.HUN.DVDRip.XviD-GRP
+Movie.Name.2019.DVDRip.XviD-GRP
+Movie.Name.2019.XviD-GRP
+Movie.Name.2019.XviD.HUN-GRP
+Movie.Name.2019.DVD9.PAL-GRP
+Movie.Name.2019.DVD-R.PAL
+Movie.Name.2019.DVDR
+Movie.Name.2019.DVD5
+Movie.Name.2019.NTSC.DVD
+Movie.Name.2019.DVDSCR.XviD
+Movie.Name.2019.DVD.Screener
+Movie.Name.2019.DVDRip.480p
+Movie.Name.2019.HDDVD.1080p
+Movie.Name.2019.CAM.XviD
+Movie.Name.2019.TS.XviD
+Movie.Name.2019.WEBRip.x264
+Movie.Name.2019.WEB-DL
+Movie.Name.2019.HDTV
+Movie.Name.2019
+Movie Name
+movie
+# --- resolutions ---
+Movie.Name.2019.2160p.BluRay.x264-GRP
+Movie.Name.2019.4K.BluRay.x264-GRP
+Movie.Name.2019.4k.BluRay.x264-GRP
+Movie.Name.2019.UHD.BluRay.x264-GRP
+Movie.Name.2019.3840x2160.BluRay.x264-GRP
+Movie.Name.2019.4096x2160.BluRay.x264-GRP
+Movie.Name.2019.4K.UHD.BluRay.x264-GRP
+Movie.Name.2019.4K.HEVC.BluRay.x264-GRP
+Movie.Name.2019.UHD.4K.BluRay.x264-GRP
+Movie.Name.2019.BD.4K.BluRay.x264-GRP
+Movie.Name.2019.H265.4K.BluRay.x264-GRP
+Movie.Name.2019.COMPLETE.UHD.BluRay.x264-GRP
+Movie.Name.2019.UHD.COMPLETE.BluRay.x264-GRP
+Movie.Name.2019.UHD.BluRay.x264-GRP
+Movie.Name.2019.1080p.BluRay.x264-GRP
+Movie.Name.2019.1080i.BluRay.x264-GRP
+Movie.Name.2019.1080p10bit.BluRay.x264-GRP
+Movie.Name.2019.1080P.BluRay.x264-GRP
+Movie.Name.2019.1920x1080.BluRay.x264-GRP
+Movie.Name.2019.FHD.BluRay.x264-GRP
+Movie.Name.2019.1440p.BluRay.x264-GRP
+Movie.Name.2019.4kto1080p.BluRay.x264-GRP
+Movie.Name.2019.720p.BluRay.x264-GRP
+Movie.Name.2019.720i.BluRay.x264-GRP
+Movie.Name.2019.1280x720.BluRay.x264-GRP
+Movie.Name.2019.960p.BluRay.x264-GRP
+Movie.Name.2019.720p10bit.BluRay.x264-GRP
+Movie.Name.2019.576p.BluRay.x264-GRP
+Movie.Name.2019.576i.BluRay.x264-GRP
+Movie.Name.2019.540p.BluRay.x264-GRP
+Movie.Name.2019.540i.BluRay.x264-GRP
+Movie.Name.2019.480p.BluRay.x264-GRP
+Movie.Name.2019.480i.BluRay.x264-GRP
+Movie.Name.2019.640x480.BluRay.x264-GRP
+Movie.Name.2019.848x480.BluRay.x264-GRP
+Movie.Name.2019.360p.BluRay.x264-GRP
+Movie.Name.2019.240p.BluRay.x264-GRP
+Movie.Name.2019.8K.BluRay.x264-GRP
+Movie.Name.2019.4K.720p.BluRay.x264-GRP
+Movie.Name.2019.2160p.1080p.BluRay.x264-GRP
+Movie.Name.2019.720p.2160p.BluRay.x264-GRP
+Movie.Name.2019.FHD.720p.BluRay.x264-GRP
+Movie.Name.2019.4K.FHD.BluRay.x264-GRP
+Movie.Name.2019.1080p.480p.BluRay.x264-GRP
+Movie.Name.2019.DVDRip.1080p.BluRay.x264-GRP
+Movie.Name.2019.x264.720.BluRay.x264-GRP
+Movie.Name.2019.1080.BluRay.x264-GRP
+Movie.Name.2019.720.BluRay.x264-GRP
+Movie.Name.2019.2160.BluRay.x264-GRP
+Movie.Name.2019.H.265.4K.BluRay.x264-GRP
+Movie.Name.2019.4k-UHD.BluRay.x264-GRP
+Movie.Name.2019.UHD_4k.BluRay.x264-GRP
+Movie.Name.2019.DVDRip-GRP
+Movie.Name.2019.DVD9-GRP
+Movie.Name.2019.DVD-R-GRP
+Movie.Name.2019.DVDR-GRP
+Movie.Name.2019.DVD5-GRP
+Movie.Name.2019.XviD-GRP
+Movie.Name.2019.DivX-GRP
+Movie.Name.2019.DVDSCR-GRP
+Movie.Name.2019.DVD.Rip-GRP
+Movie.Name.2019.DVD-Rip-GRP
+Movie.Name.2019.WS.DVDRip-GRP
+Movie.Name.2019.xvidvd-GRP
+Movie.Name.2019.DvDivX-GRP
+Movie.Name.2019.PAL-GRP
+Movie.Name.2019.NTSC-GRP
+Movie.Name.2019.BDRip-GRP
+Movie.Name.2019.BRRip-GRP
+Movie.Name.2019.HDRip-GRP
+Movie.Name.2019.WEBRip-GRP
+Movie.Name.2019.WEB-DL-GRP
+Movie.Name.2019.HDTV-GRP
+Movie.Name.2019.CAMRip-GRP
+Movie.Name.2019.TVRip-GRP
+Movie.Name.2019.DVTV-GRP
+Movie.Name.2019.PDTV-GRP
+Movie.Name.2019.SDTV-GRP
+Movie.Name.2019.DVB-GRP
+Movie.Name.2019.DVD+DVB-GRP
+Movie.Name.2019.dvb.pal.dvdr-GRP
+Movie.Name.2019.720p.DTV.WEB-DL-GRP
+# --- hungarian nCore style ---
+Film.Neve.2020.1080p.WEB-DL.H264.HUN-GRP
+Film.Neve.2020.1080p.BluRay.x264.HUN.ENG-GRP
+Film.Neve.2020.720p.BluRay.x264.HUN.ENG-GRP
+Film.Neve.2020.DVDRip.XviD.HUN-GRP
+Film.Neve.2020.DVDRip.XviD.HUN.ENG-GRP
+Film.Neve.2020.DVD9.HUN.ENG-GRP
+Film.Neve.2020.hun.eng.1080p
+film.neve.2020.hun.eng.720p.bluray
+Film.Neve.2020.XviD.HUN-GRP
+Film.Neve.2020.HUN.2160p.UHD.BluRay.x265-GRP
+Sorozat.Neve.S02E05.HUN.720p.HDTV.x264-GRP
+Sorozat.Neve.S02E05.HUN.ENG.1080p.AMZN.WEB-DL.DDP5.1.H.264-GRP
+Sorozat.Neve.S02.HUN.ENG.1080p.AMZN.WEB-DL-GRP
+Sorozat.Neve.S02.HUN.DVDRip.XviD-GRP
+Sorozat.Neve.1.évad.HUN.ENG.1080p.WEB-DL
+Sorozat.Neve.1.évad.1-12.rész.HUN.DVDRip
+Sorozat.Neve.S01.HUN.ENG.720p.BluRay.x264-GRP
+Sorozat.Neve.S01E01E02.HUN.1080p.WEB-DL.H264-GRP
+Sorozat.Neve.S01E01-E02.HUN.1080p.WEB-DL.H264-GRP
+Sorozat.Neve.1x02.HUN.DVDRip.XviD
+Sorozat Neve - S03E04 - HUN - 1080p
+Árvíztűrő.Tükörfúrógép.2021.1080p.WEB-DL.HUN
+Sorozat.Neve.S02E05.HUN.ENG.720p.HDTV.x264-GRP.mkv
+Sorozat.Neve.S02E05.HUN.ENG.720p.HDTV.x264-GRP.srt
+Sorozat.Neve.S02E05.HUN.ENG.720p.HDTV.x264-GRP.nfo
+Sorozat.Neve.S02E05.HUN.ENG.720p.HDTV.x264-GRP.mp4
+Sorozat.Neve.S02E05.HUN.ENG.720p.HDTV.x264-GRP.avi
+Sorozat.Neve.S02E05.HUN.ENG.720p.HDTV.x264-GRP.m4v
+# --- season parser edge cases ---
+Show.Name.S02.Special.1080p.WEB-DL-GRP
+Show Name Season 1 Specials 720p
+Show.Name.S01.Part.2.1080p.WEB-DL-GRP
+Show.Name.S03-S01.1080p.BluRay-GRP
+Show.Name.S01.S02.S03.1080p.BluRay-GRP
+Show.Name.2019.10.23.Guest.Name.720p.HDTV-GRP
+Show.Name.2099.10.23.720p.HDTV-GRP
+Show_2019_10_23_Guest_720p
+Show.Name.191023.720p.HDTV-GRP
+Show.Name.E15.191023.720p-NEXT
+Show.Name.E1234.191023.1080p.WEB-F1RST.mkv
+[Group] Show Name - 01~12 [1080p]
+Show.Name.1x01-1x02.720p
+Show.Name.S01E01.S02E01.720p
+Show Name S1E1-2 S1E3 720p
+Show.Name.Part.One.720p.HDTV
+Show.Name.1of6.720p.HDTV
+Show.Name.Se.3.afl.3.en.4.720p
+Monk.S03D04.DUAL.COMPLETE.BLURAY-iFPD
+Show.Name.S01.10bit.x265.1080p-GRP
+abcdefghijklmnopqrstuvwxyz012345.mkv
+ABCDEFGHIJK123
+Show Name 😀 S01E02 720p
+Show.Name.2.évad.S02E03.Ünnepi.különkiadás.720p
+www.example.com - Show.Name.S01E01.720p
+Show.Name.S01E01.720p[rarbg]
+# --- fractional (special) absolute episodes ---
+[Group] Show Name - 12.5 [1080p]
+[SubGroup] Show Name - 07.5 [720p][ABCD1234].mkv
+Show Name Episode 13.5 [SubGroup]
+[Group] Show Name - 12.5 - 13.5 [1080p]
+# --- repeated-group capture reset (single-digit-episode: optional season1 inside a loop) ---
+Show 1x2 2-3-4
+Show S1x2 S2-3x4 HDTV
+Show 1x2 2x3x4
+Show 1e2 2e3e4
+Show 1-2 2-3-4
+Show S1E2 S2E3E4
+Show S1X2 S2X3X4
+Show.1x2.2x3x4
+Show_1x2_2x3x4
+Show 1x2 2x3 3x4x5
+Show S1e2 S2e3-4
+Show 1E2 3E4E5
+Show 1x2 S2x3x4 720p
+Show S1-2 S2-3-4
+Show 1x2 2x3-4 HDTV
+Show.S1x2.S2x3x4.HDTV
+Show 1x2 2X3x4 WEB
+Show 2e1 3e2e3
+Show 1x2 2x3x4x5
+Show S1E2 S3E4-5
+Show 1x2 2e3e4
+Show 1-2 3-4x5
+Show 1x2x3 2x4x5
+Show 1x2 1x3x4
+Show S1x2 S1x3x4
+Show 1e2 S2-3e4 HDTV
+Show.Name-S1X2-S2-3e4.720p
+Show 1e2 2-3-4
+Show.Name.S1x2.S2-3e4 WEB
+Show_S1X2_S2-3X4 WEB
+Show 1e2 2-3-4 HDTV
+Show S1X2 S2-3X4
+Show 1e2 2-3-4.720p
+Show.1e2.2-3-4
+Show_S1X2_S2-3x4
+Show.Name-S1X2-S2-3e4
+Show_S1x2_S2-3X4.720p
+Show.Name-1-2-3-2X4 WEB
+Show_S1X2_S2-3E4 HDTV
+Show.Name_S1X2_S2-3x4 HDTV
+Show S1X2 S2-3E4.720p
+Show.S1X2.S2-3e4
+Show.Name-S1x2-S2-3x4 HDTV
+Show.S1X2.S2-3X4
+Show S1x2 S2-3X4 HDTV
+Show.1E2.2-3-4 HDTV
+Show.Name.S1X2.S2-3x4 WEB
+Show 1X2 2-3-4

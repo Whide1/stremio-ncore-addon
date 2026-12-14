@@ -1,5 +1,6 @@
 #!/bin/sh
 
+cd client
 pnpm run check
 pnpm run test
 pnpm run build

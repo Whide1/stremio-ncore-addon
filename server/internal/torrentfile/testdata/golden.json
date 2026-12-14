@@ -1,0 +1,956 @@
+{
+  "mentalist.torrent": {
+    "infoHash": "d5a72a1c05562d114adbc518e522d92826d53294",
+    "name": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland",
+    "files": [
+      {
+        "name": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.nfo",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.nfo",
+        "length": 20498,
+        "offset": 0
+      },
+      {
+        "name": "The.Mentalist.S01E01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01E01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3834729902,
+        "offset": 20498
+      },
+      {
+        "name": "The.Mentalist.S01E02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01E02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4811643324,
+        "offset": 3834750400
+      },
+      {
+        "name": "The.Mentalist.S01E03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01E03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4813278111,
+        "offset": 8646393724
+      },
+      {
+        "name": "The.Mentalist.S01E04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01E04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4738638240,
+        "offset": 13459671835
+      },
+      {
+        "name": "The.Mentalist.S01E05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01E05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4948526549,
+        "offset": 18198310075
+      },
+      {
+        "name": "The.Mentalist.S01E06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01E06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4864269303,
+        "offset": 23146836624
+      },
+      {
+        "name": "The.Mentalist.S01E07.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01E07.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4951138217,
+        "offset": 28011105927
+      },
+      {
+        "name": "The.Mentalist.S01E08.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01E08.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4759196946,
+        "offset": 32962244144
+      },
+      {
+        "name": "The.Mentalist.S01E09.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01E09.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4888244540,
+        "offset": 37721441090
+      },
+      {
+        "name": "The.Mentalist.S01E10.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01E10.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4708699388,
+        "offset": 42609685630
+      },
+      {
+        "name": "The.Mentalist.S01E11.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01E11.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4880908355,
+        "offset": 47318385018
+      },
+      {
+        "name": "The.Mentalist.S01E12.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01E12.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4765016941,
+        "offset": 52199293373
+      },
+      {
+        "name": "The.Mentalist.S01E13.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01E13.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4864933643,
+        "offset": 56964310314
+      },
+      {
+        "name": "The.Mentalist.S01E14.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01E14.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4883757883,
+        "offset": 61829243957
+      },
+      {
+        "name": "The.Mentalist.S01E15.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01E15.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4795763321,
+        "offset": 66713001840
+      },
+      {
+        "name": "The.Mentalist.S01E16.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01E16.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4967540700,
+        "offset": 71508765161
+      },
+      {
+        "name": "The.Mentalist.S01E17.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01E17.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4598188079,
+        "offset": 76476305861
+      },
+      {
+        "name": "The.Mentalist.S01E18.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01E18.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4721102831,
+        "offset": 81074493940
+      },
+      {
+        "name": "The.Mentalist.S01E19.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01E19.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4634603192,
+        "offset": 85795596771
+      },
+      {
+        "name": "The.Mentalist.S01E20.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01E20.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4869979570,
+        "offset": 90430199963
+      },
+      {
+        "name": "The.Mentalist.S01E21.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01E21.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4710865721,
+        "offset": 95300179533
+      },
+      {
+        "name": "The.Mentalist.S01E22.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01E22.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4946314625,
+        "offset": 100011045254
+      },
+      {
+        "name": "The.Mentalist.S01E23.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S01E23.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4492766170,
+        "offset": 104957359879
+      },
+      {
+        "name": "The.Mentalist.S02E01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02E01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4476884796,
+        "offset": 109450126049
+      },
+      {
+        "name": "The.Mentalist.S02E02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02E02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4411780252,
+        "offset": 113927010845
+      },
+      {
+        "name": "The.Mentalist.S02E03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02E03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4536947221,
+        "offset": 118338791097
+      },
+      {
+        "name": "The.Mentalist.S02E04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02E04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4458056691,
+        "offset": 122875738318
+      },
+      {
+        "name": "The.Mentalist.S02E05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02E05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4375460796,
+        "offset": 127333795009
+      },
+      {
+        "name": "The.Mentalist.S02E06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02E06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4788629115,
+        "offset": 131709255805
+      },
+      {
+        "name": "The.Mentalist.S02E07.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02E07.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4551658077,
+        "offset": 136497884920
+      },
+      {
+        "name": "The.Mentalist.S02E08.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02E08.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4162711042,
+        "offset": 141049542997
+      },
+      {
+        "name": "The.Mentalist.S02E09.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02E09.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4268320882,
+        "offset": 145212254039
+      },
+      {
+        "name": "The.Mentalist.S02E10.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02E10.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4575317914,
+        "offset": 149480574921
+      },
+      {
+        "name": "The.Mentalist.S02E11.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02E11.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4415802675,
+        "offset": 154055892835
+      },
+      {
+        "name": "The.Mentalist.S02E12.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02E12.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4228019850,
+        "offset": 158471695510
+      },
+      {
+        "name": "The.Mentalist.S02E13.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02E13.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4524814579,
+        "offset": 162699715360
+      },
+      {
+        "name": "The.Mentalist.S02E14.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02E14.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4260895080,
+        "offset": 167224529939
+      },
+      {
+        "name": "The.Mentalist.S02E15.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02E15.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4400168332,
+        "offset": 171485425019
+      },
+      {
+        "name": "The.Mentalist.S02E16.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02E16.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4795496197,
+        "offset": 175885593351
+      },
+      {
+        "name": "The.Mentalist.S02E17.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02E17.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4723731694,
+        "offset": 180681089548
+      },
+      {
+        "name": "The.Mentalist.S02E18.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02E18.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4594666964,
+        "offset": 185404821242
+      },
+      {
+        "name": "The.Mentalist.S02E19.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02E19.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4377050327,
+        "offset": 189999488206
+      },
+      {
+        "name": "The.Mentalist.S02E20.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02E20.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4444865660,
+        "offset": 194376538533
+      },
+      {
+        "name": "The.Mentalist.S02E21.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02E21.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4391574428,
+        "offset": 198821404193
+      },
+      {
+        "name": "The.Mentalist.S02E22.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02E22.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3899814460,
+        "offset": 203212978621
+      },
+      {
+        "name": "The.Mentalist.S02E23.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S02E23.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4333840320,
+        "offset": 207112793081
+      },
+      {
+        "name": "The.Mentalist.S03E01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03E01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4641745812,
+        "offset": 211446633401
+      },
+      {
+        "name": "The.Mentalist.S03E02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03E02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4862867592,
+        "offset": 216088379213
+      },
+      {
+        "name": "The.Mentalist.S03E03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03E03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4844103324,
+        "offset": 220951246805
+      },
+      {
+        "name": "The.Mentalist.S03E04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03E04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4805518237,
+        "offset": 225795350129
+      },
+      {
+        "name": "The.Mentalist.S03E05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03E05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4605105897,
+        "offset": 230600868366
+      },
+      {
+        "name": "The.Mentalist.S03E06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03E06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4773092502,
+        "offset": 235205974263
+      },
+      {
+        "name": "The.Mentalist.S03E07.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03E07.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4604666117,
+        "offset": 239979066765
+      },
+      {
+        "name": "The.Mentalist.S03E08.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03E08.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4332868616,
+        "offset": 244583732882
+      },
+      {
+        "name": "The.Mentalist.S03E09.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03E09.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4152567856,
+        "offset": 248916601498
+      },
+      {
+        "name": "The.Mentalist.S03E10.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03E10.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4416147522,
+        "offset": 253069169354
+      },
+      {
+        "name": "The.Mentalist.S03E11.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03E11.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4705804822,
+        "offset": 257485316876
+      },
+      {
+        "name": "The.Mentalist.S03E12.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03E12.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4276869453,
+        "offset": 262191121698
+      },
+      {
+        "name": "The.Mentalist.S03E13.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03E13.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4309938186,
+        "offset": 266467991151
+      },
+      {
+        "name": "The.Mentalist.S03E14.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03E14.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4463831906,
+        "offset": 270777929337
+      },
+      {
+        "name": "The.Mentalist.S03E15.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03E15.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4554192576,
+        "offset": 275241761243
+      },
+      {
+        "name": "The.Mentalist.S03E16.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03E16.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4425066985,
+        "offset": 279795953819
+      },
+      {
+        "name": "The.Mentalist.S03E17.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03E17.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4508264123,
+        "offset": 284221020804
+      },
+      {
+        "name": "The.Mentalist.S03E18.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03E18.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4282809697,
+        "offset": 288729284927
+      },
+      {
+        "name": "The.Mentalist.S03E19.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03E19.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4570850329,
+        "offset": 293012094624
+      },
+      {
+        "name": "The.Mentalist.S03E20.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03E20.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3084258835,
+        "offset": 297582944953
+      },
+      {
+        "name": "The.Mentalist.S03E21.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03E21.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3529374073,
+        "offset": 300667203788
+      },
+      {
+        "name": "The.Mentalist.S03E22.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03E22.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3407706959,
+        "offset": 304196577861
+      },
+      {
+        "name": "The.Mentalist.S03E23.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S03E23.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 6455181774,
+        "offset": 307604284820
+      },
+      {
+        "name": "The.Mentalist.S04E01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04E01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3717653774,
+        "offset": 314059466594
+      },
+      {
+        "name": "The.Mentalist.S04E02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04E02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3225029698,
+        "offset": 317777120368
+      },
+      {
+        "name": "The.Mentalist.S04E03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04E03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 2813717661,
+        "offset": 321002150066
+      },
+      {
+        "name": "The.Mentalist.S04E04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04E04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 2968212825,
+        "offset": 323815867727
+      },
+      {
+        "name": "The.Mentalist.S04E05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04E05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 2852213153,
+        "offset": 326784080552
+      },
+      {
+        "name": "The.Mentalist.S04E06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04E06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 2950755080,
+        "offset": 329636293705
+      },
+      {
+        "name": "The.Mentalist.S04E07.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04E07.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 2868539321,
+        "offset": 332587048785
+      },
+      {
+        "name": "The.Mentalist.S04E08.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04E08.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3134538354,
+        "offset": 335455588106
+      },
+      {
+        "name": "The.Mentalist.S04E09.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04E09.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3214279053,
+        "offset": 338590126460
+      },
+      {
+        "name": "The.Mentalist.S04E10.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04E10.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3098862408,
+        "offset": 341804405513
+      },
+      {
+        "name": "The.Mentalist.S04E11.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04E11.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3096559576,
+        "offset": 344903267921
+      },
+      {
+        "name": "The.Mentalist.S04E12.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04E12.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3293204299,
+        "offset": 347999827497
+      },
+      {
+        "name": "The.Mentalist.S04E13.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04E13.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3315489966,
+        "offset": 351293031796
+      },
+      {
+        "name": "The.Mentalist.S04E14.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04E14.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3506177765,
+        "offset": 354608521762
+      },
+      {
+        "name": "The.Mentalist.S04E15.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04E15.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3471914445,
+        "offset": 358114699527
+      },
+      {
+        "name": "The.Mentalist.S04E16.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04E16.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3401164284,
+        "offset": 361586613972
+      },
+      {
+        "name": "The.Mentalist.S04E17.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04E17.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3069146892,
+        "offset": 364987778256
+      },
+      {
+        "name": "The.Mentalist.S04E18.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04E18.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3377928276,
+        "offset": 368056925148
+      },
+      {
+        "name": "The.Mentalist.S04E19.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04E19.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3466227901,
+        "offset": 371434853424
+      },
+      {
+        "name": "The.Mentalist.S04E20.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04E20.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3613359644,
+        "offset": 374901081325
+      },
+      {
+        "name": "The.Mentalist.S04E21.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04E21.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3691433595,
+        "offset": 378514440969
+      },
+      {
+        "name": "The.Mentalist.S04E22.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04E22.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3331645748,
+        "offset": 382205874564
+      },
+      {
+        "name": "The.Mentalist.S04E23.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04E23.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3028348200,
+        "offset": 385537520312
+      },
+      {
+        "name": "The.Mentalist.S04E24.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S04E24.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3657746896,
+        "offset": 388565868512
+      },
+      {
+        "name": "The.Mentalist.S05E01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05E01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3292616652,
+        "offset": 392223615408
+      },
+      {
+        "name": "The.Mentalist.S05E02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05E02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3599126822,
+        "offset": 395516232060
+      },
+      {
+        "name": "The.Mentalist.S05E03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05E03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3422037516,
+        "offset": 399115358882
+      },
+      {
+        "name": "The.Mentalist.S05E04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05E04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3576596717,
+        "offset": 402537396398
+      },
+      {
+        "name": "The.Mentalist.S05E05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05E05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4346777372,
+        "offset": 406113993115
+      },
+      {
+        "name": "The.Mentalist.S05E06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05E06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3192490978,
+        "offset": 410460770487
+      },
+      {
+        "name": "The.Mentalist.S05E07.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05E07.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3656261813,
+        "offset": 413653261465
+      },
+      {
+        "name": "The.Mentalist.S05E08.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05E08.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3966838746,
+        "offset": 417309523278
+      },
+      {
+        "name": "The.Mentalist.S05E09.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05E09.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3946455383,
+        "offset": 421276362024
+      },
+      {
+        "name": "The.Mentalist.S05E10.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05E10.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4114288564,
+        "offset": 425222817407
+      },
+      {
+        "name": "The.Mentalist.S05E11.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05E11.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3821123203,
+        "offset": 429337105971
+      },
+      {
+        "name": "The.Mentalist.S05E12.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05E12.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3702217337,
+        "offset": 433158229174
+      },
+      {
+        "name": "The.Mentalist.S05E13.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05E13.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3378188482,
+        "offset": 436860446511
+      },
+      {
+        "name": "The.Mentalist.S05E14.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05E14.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3483064399,
+        "offset": 440238634993
+      },
+      {
+        "name": "The.Mentalist.S05E15.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05E15.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3733237333,
+        "offset": 443721699392
+      },
+      {
+        "name": "The.Mentalist.S05E16.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05E16.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3332343982,
+        "offset": 447454936725
+      },
+      {
+        "name": "The.Mentalist.S05E17.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05E17.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3855465112,
+        "offset": 450787280707
+      },
+      {
+        "name": "The.Mentalist.S05E18.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05E18.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3890649411,
+        "offset": 454642745819
+      },
+      {
+        "name": "The.Mentalist.S05E19.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05E19.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3595697393,
+        "offset": 458533395230
+      },
+      {
+        "name": "The.Mentalist.S05E20.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05E20.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3572472248,
+        "offset": 462129092623
+      },
+      {
+        "name": "The.Mentalist.S05E21.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05E21.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3514148783,
+        "offset": 465701564871
+      },
+      {
+        "name": "The.Mentalist.S05E22.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S05E22.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3664871324,
+        "offset": 469215713654
+      },
+      {
+        "name": "The.Mentalist.S06E01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06E01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3768078157,
+        "offset": 472880584978
+      },
+      {
+        "name": "The.Mentalist.S06E02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06E02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3723245179,
+        "offset": 476648663135
+      },
+      {
+        "name": "The.Mentalist.S06E03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06E03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3798924691,
+        "offset": 480371908314
+      },
+      {
+        "name": "The.Mentalist.S06E04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06E04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3539826547,
+        "offset": 484170833005
+      },
+      {
+        "name": "The.Mentalist.S06E05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06E05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3902514323,
+        "offset": 487710659552
+      },
+      {
+        "name": "The.Mentalist.S06E06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06E06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3663601837,
+        "offset": 491613173875
+      },
+      {
+        "name": "The.Mentalist.S06E07.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06E07.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3575456549,
+        "offset": 495276775712
+      },
+      {
+        "name": "The.Mentalist.S06E08.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06E08.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3542770070,
+        "offset": 498852232261
+      },
+      {
+        "name": "The.Mentalist.S06E09.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06E09.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3497820789,
+        "offset": 502395002331
+      },
+      {
+        "name": "The.Mentalist.S06E10.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06E10.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3395494045,
+        "offset": 505892823120
+      },
+      {
+        "name": "The.Mentalist.S06E11.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06E11.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3177277684,
+        "offset": 509288317165
+      },
+      {
+        "name": "The.Mentalist.S06E12.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06E12.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3226875803,
+        "offset": 512465594849
+      },
+      {
+        "name": "The.Mentalist.S06E13.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06E13.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3250368100,
+        "offset": 515692470652
+      },
+      {
+        "name": "The.Mentalist.S06E14.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06E14.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3308073183,
+        "offset": 518942838752
+      },
+      {
+        "name": "The.Mentalist.S06E15.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06E15.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3931749014,
+        "offset": 522250911935
+      },
+      {
+        "name": "The.Mentalist.S06E16.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06E16.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3558922069,
+        "offset": 526182660949
+      },
+      {
+        "name": "The.Mentalist.S06E17.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06E17.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3608072228,
+        "offset": 529741583018
+      },
+      {
+        "name": "The.Mentalist.S06E18.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06E18.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3971374390,
+        "offset": 533349655246
+      },
+      {
+        "name": "The.Mentalist.S06E19.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06E19.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3848012654,
+        "offset": 537321029636
+      },
+      {
+        "name": "The.Mentalist.S06E20.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06E20.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3952081929,
+        "offset": 541169042290
+      },
+      {
+        "name": "The.Mentalist.S06E21.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06E21.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3422256026,
+        "offset": 545121124219
+      },
+      {
+        "name": "The.Mentalist.S06E22.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S06E22.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3338780786,
+        "offset": 548543380245
+      },
+      {
+        "name": "The.Mentalist.S07E01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S07.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S07E01.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 2430263570,
+        "offset": 551882161031
+      },
+      {
+        "name": "The.Mentalist.S07E02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S07.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S07E02.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3133972098,
+        "offset": 554312424601
+      },
+      {
+        "name": "The.Mentalist.S07E03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S07.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S07E03.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 2793674370,
+        "offset": 557446396699
+      },
+      {
+        "name": "The.Mentalist.S07E04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S07.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S07E04.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 2510555084,
+        "offset": 560240071069
+      },
+      {
+        "name": "The.Mentalist.S07E05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S07.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S07E05.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 4026938517,
+        "offset": 562750626153
+      },
+      {
+        "name": "The.Mentalist.S07E06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S07.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S07E06.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 2829254662,
+        "offset": 566777564670
+      },
+      {
+        "name": "The.Mentalist.S07E07.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S07.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S07E07.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3145102861,
+        "offset": 569606819332
+      },
+      {
+        "name": "The.Mentalist.S07E08.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S07.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S07E08.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3000860936,
+        "offset": 572751922193
+      },
+      {
+        "name": "The.Mentalist.S07E09.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S07.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S07E09.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 3102758716,
+        "offset": 575752783129
+      },
+      {
+        "name": "The.Mentalist.S07E10.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S07.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S07E10.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 2567929625,
+        "offset": 578855541845
+      },
+      {
+        "name": "The.Mentalist.S07E11.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S07.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S07E11.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 2644423533,
+        "offset": 581423471470
+      },
+      {
+        "name": "The.Mentalist.S07E12.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S07.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S07E12.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 2591555793,
+        "offset": 584067895003
+      },
+      {
+        "name": "The.Mentalist.S07E13.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "path": "The.Mentalist.S01-S07.COMPLETE.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S07.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland/The.Mentalist.S07E13.1080p.AMZN.WEB-DL.DDP5.1.H.264.HUN.ENG-pcroland.mkv",
+        "length": 2695568792,
+        "offset": 586659450796
+      }
+    ]
+  },
+  "one-battle.torrent": {
+    "infoHash": "4dff4621fd5d33b2d6f69a701b06d4d11755f359",
+    "name": "One.Battle.After.Another.2025.AMZN.WEBRip.x264.HUN-FULCRUM",
+    "files": [
+      {
+        "name": "fulcrum-one.battle.after.another.2025.web-sample.mkv",
+        "path": "One.Battle.After.Another.2025.AMZN.WEBRip.x264.HUN-FULCRUM/Sample/fulcrum-one.battle.after.another.2025.web-sample.mkv",
+        "length": 23603534,
+        "offset": 0
+      },
+      {
+        "name": "fulcrum-one.battle.after.another.2025.web.mkv",
+        "path": "One.Battle.After.Another.2025.AMZN.WEBRip.x264.HUN-FULCRUM/fulcrum-one.battle.after.another.2025.web.mkv",
+        "length": 4480567758,
+        "offset": 23603534
+      },
+      {
+        "name": "fulcrum-one.battle.after.another.2025.web.nfo",
+        "path": "One.Battle.After.Another.2025.AMZN.WEBRip.x264.HUN-FULCRUM/fulcrum-one.battle.after.another.2025.web.nfo",
+        "length": 12080,
+        "offset": 4504171292
+      },
+      {
+        "name": "fulcrum-one.battle.after.another.2025.web.sfv",
+        "path": "One.Battle.After.Another.2025.AMZN.WEBRip.x264.HUN-FULCRUM/fulcrum-one.battle.after.another.2025.web.sfv",
+        "length": 56,
+        "offset": 4504183372
+      }
+    ]
+  },
+  "single-file.torrent": {
+    "infoHash": "3e87e141f2214946a0f516a97e0078c1ef47d5fa",
+    "name": "Single.File.2026.mkv",
+    "files": [
+      {
+        "name": "Single.File.2026.mkv",
+        "path": "Single.File.2026.mkv",
+        "length": 12345,
+        "offset": 0
+      }
+    ]
+  }
+}

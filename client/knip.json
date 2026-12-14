@@ -1,0 +1,17 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "tags": ["-lintignore"],
+  "entry": ["src/index.html"],
+  "ignoreDependencies": ["scss"],
+  "ignore": ["src/integrations/api/schema.gen.ts"],
+  "vite": {
+    "config": "vite.config.ts"
+  },
+  "vitest": {
+    "config": "vitest.config.ts",
+    "entry": ["**/*.test.ts", "**/test-utils/**/*.ts"]
+  },
+  "tanstack-router": {
+    "entry": ["src/routeTree.gen.ts"]
+  }
+}
