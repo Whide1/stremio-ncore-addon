@@ -15,8 +15,8 @@ const goRoutes = [
 ];
 
 /**
- * Client-only build. client/Dockerfile serves the output (dist) with nginx; the
- * Go server proxies to that container.
+ * Client-only build. server/Dockerfile copies the output (dist) into the image,
+ * and the Go server serves it (WEB_DIR).
  */
 export default defineConfig({
   root: 'src',

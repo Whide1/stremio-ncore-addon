@@ -31,7 +31,7 @@ env:
 downloads-dir: ## Create the downloads folder owned by the server user (uses sudo)
 	@$(DOWNLOADS_DIR_SH); set -x; mkdir -p "$$dir" && sudo chown $(SERVER_UID):$(SERVER_UID) "$$dir"
 
-up: env ## Build and start the server and client containers
+up: env ## Build and start the addon container
 	@$(DOWNLOADS_DIR_SH); \
 	if [ ! -d "$$dir" ] || [ "$$(stat -c %u "$$dir")" != "$(SERVER_UID)" ]; then \
 		echo "$$dir must exist and belong to uid $(SERVER_UID). Run: make downloads-dir (or pick another folder with DOWNLOADS_HOST_DIR=...)"; \
@@ -40,13 +40,13 @@ up: env ## Build and start the server and client containers
 	docker compose up -d --build
 	@echo "Running at http://localhost:3000 (HTTPS on 3443)."
 
-down: ## Stop and remove the containers (the data volume is kept)
+down: ## Stop and remove the container (the data volume is kept)
 	docker compose down
 
 logs: ## Follow the server log
 	docker compose logs -f server
 
-ps: ## Show the containers
+ps: ## Show the container
 	docker compose ps
 
 # --- Development ----------------------------------------------------------

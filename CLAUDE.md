@@ -8,10 +8,10 @@ A self-hostable Stremio addon that streams torrents from nCore, the Hungarian pr
 
 ## Architecture
 
-Two containers, defined in the root `compose.yaml`:
+One container, defined in the root `compose.yaml` and built by `server/Dockerfile` (context: the repo root), with two source folders:
 
-- `server/`: the Go server (chi, goose, anacrolix torrent client, modernc SQLite). It is the only entry point (ports 3000 and 3443, torrent port 6881). It answers `/api/*`, the manifest, streams and playback itself. Any other GET or HEAD path is reverse-proxied to `CLIENT_URL` (compose sets `http://client:8080`) with the `Cookie` and `Authorization` headers stripped: 503 `web UI not configured: set CLIENT_URL` when unset, 502 `web UI unavailable` when the client is down. It replaced the TypeScript server (v0.10 and earlier; see the git history and tags). `server/README.md` covers its layout, dev setup and the **list of deliberate behavioural differences from the TypeScript server**. Keep that list current when you add a difference.
-- `client/`: the React SPA (TanStack Router/Query/Form, shadcn/ui, Tailwind) with all Node tooling. Its `Dockerfile` serves the Vite build with unprivileged nginx on internal port 8080, with no published port.
+- `server/`: the Go server (chi, goose, anacrolix torrent client, modernc SQLite). It is the only entry point (ports 3000 and 3443, torrent port 6881). It answers `/api/*`, the manifest, streams and playback itself. Any other GET or HEAD path is served from the built web UI in `WEB_DIR` (the image sets `/web`; `internal/web/static.go`: real file, else `index.html`, 404 for a missing `/assets/` file). For development, `CLIENT_URL` instead reverse-proxies those paths to the Vite dev server with the `Cookie` and `Authorization` headers stripped: 503 `web UI not configured: set CLIENT_URL` when neither is set, 502 `web UI unavailable` when the dev server is down. It replaced the TypeScript server (v0.10 and earlier; see the git history and tags). `server/README.md` covers its layout, dev setup and the **list of deliberate behavioural differences from the TypeScript server**. Keep that list current when you add a difference.
+- `client/`: the React SPA (TanStack Router/Query/Form, shadcn/ui, Tailwind) with all Node tooling. It has no Dockerfile of its own: `server/Dockerfile` has a node stage that runs `pnpm build` and copies `client/dist` into the image.
 
 ### Client UI components
 
@@ -65,8 +65,8 @@ go vet ./... && gofmt -l .
 From the repo root (Docker):
 
 ```sh
-docker compose up -d --build   # builds and starts server + client; reads .env
-docker buildx bake --file docker-bake.hcl   # builds both release images (TAG selects the tag; add `--set '*.platform=linux/amd64' --load` for a local build); `pnpm release` in client/ adds --push
+docker compose up -d --build   # builds and starts the addon; reads .env
+docker buildx bake --file docker-bake.hcl   # builds the release image (TAG selects the tag; add `--set '*.platform=linux/amd64' --load` for a local build); `pnpm release` in client/ adds --push
 ```
 
 ## Git workflow

@@ -77,7 +77,6 @@ name: stremio-ncore-addon
 services:
   server:
     environment:
-      - CLIENT_URL=http://client:8080
       - NCORE_USERNAME=
       - NCORE_PASSWORD=
     image: detarkende/stremio-ncore-addon:latest
@@ -90,16 +89,11 @@ services:
         protocol: tcp
       - target: 6881
         published: 42069
-    depends_on:
-      - client
     restart: unless-stopped
     volumes:
       - type: bind
         source: /DATA/AppData/stremio-ncore-addon
         target: /addon
-  client:
-    image: detarkende/stremio-ncore-addon-client:latest
-    restart: unless-stopped
 x-casaos:
   icon: https://github.com/detarkende/stremio-ncore-addon/blob/master/client/public/stremio-ncore-addon-logo-rounded.png?raw=true
   scheme: https

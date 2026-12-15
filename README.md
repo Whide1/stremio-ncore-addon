@@ -92,7 +92,7 @@ If you're not familiar with selfhosting, follow one of these guides:
 
 ## Upgrading from 0.10
 
-0.10 was the last TypeScript release: one container run as root. The addon is now a Go server plus a web UI container (`server` and `client` in `compose.yaml`). It runs as uid 65532, and the compose service was renamed from `stremio-ncore-addon` to `server`, so the old container has to be stopped first or it keeps ports 3000 and 3443 as an orphan. Your data is kept: the `addon-data` volume and the downloads mount have the same names.
+0.10 was the last TypeScript release: one container run as root. The addon is now a single Go container that also serves the web UI (`server` in `compose.yaml`). It runs as uid 65532, and the compose service was renamed from `stremio-ncore-addon` to `server`, so the old container has to be stopped first or it keeps ports 3000 and 3443 as an orphan. Your data is kept: the `addon-data` volume and the downloads mount have the same names.
 
 The steps are: stop the old stack with `docker compose down --remove-orphans`, back up the volume, chown the volume and the downloads directory to 65532, record your current commit, `git pull`, then `docker compose up -d --build`. The full commands, and how to roll back to the recorded commit, are in [server/README.md](./server/README.md#upgrading-from-010).
 
@@ -106,7 +106,7 @@ Both ways read your nCore login from `.env` in the repo root: copy `.env.example
 
 ```sh
 make downloads-dir   # once: creates the downloads folder owned by uid 65532 (asks for sudo)
-make up              # builds and starts the server and client, at http://localhost:3000
+make up              # builds and starts the addon, at http://localhost:3000
 make logs            # follows the server log
 make down            # stops both containers; the data volume is kept
 ```
@@ -128,8 +128,8 @@ Open http://localhost:3000 (the Go server, forwarding pages to Vite) or http://l
 
 - `server/` is the Go server (API, manifest, streams, playback). See [server/README.md](./server/README.md) for its layout, commands and Docker setup.
 - `client/` is the React web UI. From `client/`: `pnpm dev` (Vite dev server), `pnpm check`, `pnpm test`, `pnpm build`, and `pnpm api:types` to regenerate the API types from `server/openapi.yaml`.
-- `docker compose up -d --build` in the repo root builds and starts both containers.
-- `docker buildx bake --file docker-bake.hcl` in the repo root builds both images (add `--set '*.platform=linux/amd64' --load` for a local build); `pnpm release` in `client/` does the same with `--push`.
+- `docker compose up -d --build` in the repo root builds and starts the addon container.
+- `docker buildx bake --file docker-bake.hcl` in the repo root builds the image (add `--set '*.platform=linux/amd64' --load` for a local build); `pnpm release` in `client/` does the same with `--push`.
 
 ## TorBox
 

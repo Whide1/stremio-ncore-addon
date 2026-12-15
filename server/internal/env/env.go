@@ -38,7 +38,11 @@ type Env struct {
 	LocalIPHostname string
 	LocalIPKeysURL  string
 
-	// ClientURL is where the web UI is served from; nil when CLIENT_URL is unset.
+	// WebDir is the directory with the built web UI, served by the server
+	// itself. Empty when WEB_DIR is unset.
+	WebDir string
+	// ClientURL is a dev server to forward pages to when WebDir is empty (for
+	// example Vite); nil when CLIENT_URL is unset.
 	ClientURL *url.URL
 }
 
@@ -67,6 +71,7 @@ func Load(lookup func(string) (string, bool)) (*Env, error) {
 		LocalIPHostname:             p.string("LOCAL_IP_HOSTNAME", "local-ip.medicmobile.org"),
 		LocalIPKeysURL:              p.url("LOCAL_IP_KEYS_URL", "https://local-ip.medicmobile.org/keys"),
 	}
+	e.WebDir = p.string("WEB_DIR", "")
 	e.ClientURL = p.optionalURL("CLIENT_URL")
 	if len(p.errs) > 0 {
 		return nil, errors.Join(p.errs...)

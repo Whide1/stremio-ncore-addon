@@ -127,7 +127,7 @@ func run() error {
 		// Shares the store's nCore source: one nCore client per process.
 		TorboxStore: &torboxstore.Store{DB: database, Torbox: torboxClient, Config: configStore, Ncore: store.Ncore},
 		Stopping:    stopping,
-		Web:         web.Handler(cfg.ClientURL, slog.Default()),
+		Web:         webHandler(cfg),
 	})
 	httpSrv := &http.Server{
 		Addr:              fmt.Sprintf(":%d", cfg.Port),
@@ -211,4 +211,13 @@ func applyStoredConfig(ctx context.Context, s *config.Store, a applier) error {
 	}
 	a.Apply(c)
 	return nil
+}
+
+// webHandler answers every path no route matches: the built web UI from
+// WEB_DIR, else a proxy to the CLIENT_URL dev server, else 503.
+func webHandler(cfg *env.Env) http.Handler {
+	if cfg.WebDir != "" {
+		return web.Static(cfg.WebDir)
+	}
+	return web.Handler(cfg.ClientURL, slog.Default())
 }

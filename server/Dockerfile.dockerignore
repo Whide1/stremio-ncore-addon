@@ -1,0 +1,16 @@
+# Build context filter for server/Dockerfile (context: the repo root).
+**
+!server
+!client/package.json
+!client/pnpm-lock.yaml
+!client/.npmrc
+!client/pnpm-workspace.yaml
+!client/.pnpmfile.cjs
+!client/tsconfig*.json
+!client/vite.config.ts
+!client/src
+!client/public
+server/**/*_test.go
+server/**/testdata
+server/addon-dev
+server/.env*

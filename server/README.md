@@ -27,7 +27,7 @@ internal/stream/   stream building, ordering, Cinemeta and the stream list route
 internal/manifest/ Stremio manifest routes
 internal/tlsserver/ HTTPS certificates from the local-ip keys endpoint
 internal/static/   the placeholder video and logo the server links to
-internal/web/      reverse proxy to the client container (CLIENT_URL)
+internal/web/      serves the built web UI (WEB_DIR), or proxies to a dev server (CLIENT_URL)
 ```
 
 New packages go under `internal/`, one per module (`auth`, `config`, `manifest`, `ncore`, `stream`, `torbox`, `user`, `db`).
@@ -56,11 +56,15 @@ below assume it is set.
 
 ## Frontend
 
-The server does not embed the client. Every GET or HEAD path no route answers is proxied to the
-client container at `CLIENT_URL` (an http or https URL; compose sets `http://client:8080`), without
-the `Cookie` and `Authorization` headers. Unknown `/api/*` paths stay a plain 404, other methods get
-405, an unreachable client gets 502 `web UI unavailable`, and with `CLIENT_URL` unset pages answer
-503 `web UI not configured: set CLIENT_URL`.
+The server does not embed the client. Every GET or HEAD path no route answers is served from the
+built web UI in `WEB_DIR` (the image sets `/web`): a file that exists, else `index.html` for client-side
+routes, except under `/assets/`, where a missing file is a plain 404. Content-hashed assets are cached
+for a year, everything else is `no-cache`. Other methods get 405.
+
+For development, set `CLIENT_URL` (an http or https URL) instead and every such path is proxied to
+it (for example the Vite dev server), without the `Cookie` and `Authorization` headers. An
+unreachable client gets 502 `web UI unavailable`. `WEB_DIR` wins when both are set. With neither
+set, pages answer 503 `web UI not configured: set CLIENT_URL`.
 
 Dev flow, in two terminals:
 
@@ -95,12 +99,12 @@ Phase 3 (playback, cleanup, HTTPS):
 
 ## Docker
 
-The image is a static binary on `gcr.io/distroless/static-debian13:nonroot`. Its build
-context is `server/`, filtered by `server/.dockerignore`; the web UI is a separate image
-(`client/Dockerfile`). Build the server image alone from the repo root:
+The image is a static binary and the web UI build on `gcr.io/distroless/static-debian13:nonroot`.
+`server/Dockerfile` builds the client with pnpm and the server with Go in two stages, so its build
+context is the repo root, filtered by `server/Dockerfile.dockerignore`. Build it from the repo root:
 
 ```sh
-docker build -t stremio-ncore-addon:local server
+docker build -f server/Dockerfile -t stremio-ncore-addon:local .
 ```
 
 To run the whole addon, use Compose, which reads `.env`. Compose bind-mounts the
@@ -113,8 +117,8 @@ mkdir -p downloads && sudo chown 65532:65532 downloads   # or your DOWNLOADS_HOS
 docker compose up -d --build
 ```
 
-`compose.yaml` has two services, `server` (published ports 3000, 3443 and 42069→6881 tcp/udp, `CLIENT_URL=http://client:8080`) and `client` (the web UI, no published port). It uses the `addon-data` volume of the old TypeScript
-compose file. `docker buildx bake --file docker-bake.hcl` in the repo root builds both release images (add `--set '*.platform=linux/amd64' --load` for a local single-platform build).
+`compose.yaml` has one service, `server` (published ports 3000, 3443 and 42069→6881 tcp/udp). It uses the `addon-data` volume of the old TypeScript
+compose file. `docker buildx bake --file docker-bake.hcl` in the repo root builds the release image (add `--set '*.platform=linux/amd64' --load` for a local single-platform build).
 
 Ports:
 
