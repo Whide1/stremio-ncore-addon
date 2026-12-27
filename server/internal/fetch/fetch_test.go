@@ -667,6 +667,24 @@ func TestDownloadNetworkErrorHidesQuery(t *testing.T) {
 	}
 }
 
+func TestDownloadMalformedRedirectHidesQuery(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Location", "http://%zz/"+r.URL.RawQuery)
+		w.WriteHeader(http.StatusFound)
+	}))
+	defer srv.Close()
+	f := NewTorrentFetcher()
+	f.Timeout = time.Second
+	_, _, err := f.Download(context.Background(), srv.URL+"/dl?key=secret")
+	if err == nil {
+		t.Fatal("want error")
+	}
+	if strings.Contains(err.Error(), "secret") {
+		t.Fatalf("error leaks the passkey: %v", err)
+	}
+}
+
 func TestDownloadRejectsGarbage(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, "<html>not a torrent</html>")

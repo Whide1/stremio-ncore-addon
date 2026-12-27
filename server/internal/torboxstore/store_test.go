@@ -277,6 +277,24 @@ func TestEnsureUploadsAndStoresMapping(t *testing.T) {
 	}
 }
 
+func TestEnsureRefusesAReplacedTorrent(t *testing.T) {
+	e := newEnv(t)
+	other := strings.Repeat("ab", 20)
+	_, err := e.store.Ensure(context.Background(), other, sourceID)
+	if err == nil || !strings.Contains(err.Error(), "has info hash "+infoHash+", expected "+other) {
+		t.Fatalf("err = %v", err)
+	}
+	if e.tb.uploadCount() != 0 {
+		t.Fatal("a torrent with another info hash was uploaded")
+	}
+	if _, ok := e.mapping(t); ok {
+		t.Fatal("mapping stored")
+	}
+	if _, err := e.store.Ensure(context.Background(), strings.ToUpper(infoHash), sourceID); err != nil {
+		t.Fatalf("upper-case hash: %v", err)
+	}
+}
+
 func TestEnsureUsesMappingWithoutReuploading(t *testing.T) {
 	e := newEnv(t)
 	e.insertMapping(t, infoHash, 5, 1)

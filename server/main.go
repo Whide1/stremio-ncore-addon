@@ -20,9 +20,11 @@ import (
 	"github.com/Whide1/stremio-ncore-addon/server/internal/db"
 	"github.com/Whide1/stremio-ncore-addon/server/internal/env"
 	"github.com/Whide1/stremio-ncore-addon/server/internal/logging"
+	"github.com/Whide1/stremio-ncore-addon/server/internal/manifest"
 	"github.com/Whide1/stremio-ncore-addon/server/internal/ncore"
 	"github.com/Whide1/stremio-ncore-addon/server/internal/scheduler"
 	"github.com/Whide1/stremio-ncore-addon/server/internal/stream"
+	"github.com/Whide1/stremio-ncore-addon/server/internal/telemetry"
 	"github.com/Whide1/stremio-ncore-addon/server/internal/tlsserver"
 	"github.com/Whide1/stremio-ncore-addon/server/internal/torbox"
 	"github.com/Whide1/stremio-ncore-addon/server/internal/torboxstore"
@@ -48,7 +50,13 @@ func run() error {
 		return fmt.Errorf("addon directory check failed: %w", err)
 	}
 
-	slog.SetDefault(logging.New(cfg.LogLevel, os.Stderr))
+	// Off without an endpoint. A broken setup only costs the telemetry: the
+	// server still starts.
+	tel, telErr := telemetry.Setup(telemetry.Config{Enabled: cfg.OtelEndpoint != "" && !cfg.OtelDisabled, Version: manifest.Version})
+	slog.SetDefault(logging.NewWith(cfg.LogLevel, os.Stderr, tel.LogHandler()))
+	if telErr != nil {
+		slog.Warn("Telemetry is off: setup failed", "error", telErr)
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(),
 		syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT)
@@ -63,12 +71,18 @@ func run() error {
 	handedOff := false
 	defer func() {
 		if !handedOff {
+			_ = tel.Shutdown()
+		}
+	}()
+	defer func() {
+		if !handedOff {
 			_ = database.Close()
 		}
 	}()
 
 	users := &user.Store{DB: database}
 	ncoreClient := ncore.New(cfg.NcoreURL, cfg.NcoreUsername, cfg.NcorePassword)
+	ncoreClient.UseDetailsDir(cfg.TorrentCacheDir)
 
 	// The engine reports bitfields through the store, which needs the engine.
 	store := &torrentstore.Store{
@@ -188,6 +202,7 @@ func run() error {
 		background:       bgDone,
 		closeEngine:      engine.Close,
 		closeDB:          database.Close,
+		flushTelemetry:   tel.Shutdown,
 	}
 	if err := l.shutdown(shutdownTimeout); err != nil {
 		return errors.Join(listenErr, fmt.Errorf("graceful shutdown did not complete cleanly: %w", err))

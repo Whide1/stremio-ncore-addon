@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -57,6 +58,29 @@ func WithDispatchTimeout(ctx context.Context, d time.Duration) (context.Context,
 		cancel(context.Canceled)
 	}
 }
+
+type traceKey struct{}
+
+// Trace collects what a download did, for the span around it: how long its
+// requests waited in the batch queue, how many times they were sent (a retry
+// is another send) and the last status. A cache hit sends nothing.
+type Trace struct {
+	queue    atomic.Int64 // nanoseconds
+	attempts atomic.Int32
+	status   atomic.Int32
+}
+
+// WithTrace returns a context whose requests report into the returned Trace.
+func WithTrace(ctx context.Context) (context.Context, *Trace) {
+	t := &Trace{}
+	return context.WithValue(ctx, traceKey{}, t), t
+}
+
+func (t *Trace) Queue() time.Duration { return time.Duration(t.queue.Load()) }
+func (t *Trace) Attempts() int        { return int(t.attempts.Load()) }
+
+// Status is the HTTP status of the last response, or 0 when there was none.
+func (t *Trace) Status() int { return int(t.status.Load()) }
 
 type batchWaiter struct {
 	ready chan struct{} // closed when the request may start
@@ -128,6 +152,7 @@ func (b *batchTransport) leave(w *batchWaiter) bool {
 
 func (b *batchTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	ctx := req.Context()
+	queued := time.Now()
 	w := &batchWaiter{ready: make(chan struct{})}
 	b.mu.Lock()
 	b.queue = append(b.queue, w)
@@ -146,6 +171,10 @@ func (b *batchTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 
 	if h, ok := ctx.Value(dispatchHookKey{}).(*dispatchHook); ok {
 		h.arm()
+	}
+	if t, ok := ctx.Value(traceKey{}).(*Trace); ok {
+		t.queue.Add(int64(time.Since(queued)))
+		t.attempts.Add(1)
 	}
 	resp, err := b.next.RoundTrip(req)
 	if err != nil {

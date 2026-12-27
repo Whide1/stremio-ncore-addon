@@ -403,3 +403,32 @@ func TestTorboxHeadDoesNotUpload(t *testing.T) {
 		t.Fatalf("FileSizes calls = %v", src.sizeCalls)
 	}
 }
+
+func TestTorboxLogsTimings(t *testing.T) {
+	var logs bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	t.Cleanup(func() { slog.SetDefault(old) })
+
+	g := newTorboxRig(t, nil)
+	w := g.do("GET", streamURL(aliceToken, nil), map[string]string{"Range": "bytes=1000-"})
+	if w.Code != 302 {
+		t.Fatalf("got %d", w.Code)
+	}
+	var line string
+	for _, l := range strings.Split(logs.String(), "\n") {
+		if strings.Contains(l, `msg="TorBox playback"`) {
+			line = l
+		}
+	}
+	for _, want := range []string{"level=INFO", "ensure_ms=", "link_ms=", `range="bytes=1000-"`} {
+		if !strings.Contains(line, want) {
+			t.Errorf("log line %q lacks %s", line, want)
+		}
+	}
+	for _, secret := range []string{torboxKey, "cdn.torbox", aliceToken} {
+		if strings.Contains(logs.String(), secret) {
+			t.Errorf("logs contain %q", secret)
+		}
+	}
+}

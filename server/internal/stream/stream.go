@@ -5,7 +5,9 @@ import (
 
 	"github.com/Whide1/stremio-ncore-addon/server/internal/media"
 	"github.com/Whide1/stremio-ncore-addon/server/internal/ncore"
+	"github.com/Whide1/stremio-ncore-addon/server/internal/torrentfile"
 	"github.com/Whide1/stremio-ncore-addon/server/internal/user"
+	"github.com/Whide1/stremio-ncore-addon/server/internal/videoname"
 )
 
 type BehaviorHints struct {
@@ -71,7 +73,7 @@ func FromTorrent(in FromTorrentInput) Stream {
 		Name:        "stremio-ncore-addon",
 		BehaviorHints: BehaviorHints{
 			Filename:    file.Name,
-			BingeGroup:  "stremio-ncore-addon/" + ncore.SourceName + "/" + t.SourceID,
+			BingeGroup:  bingeGroup(t, file, in.Type),
 			VideoSize:   file.Length,
 			NotWebReady: true,
 		},
@@ -83,6 +85,21 @@ func FromTorrent(in FromTorrentInput) Stream {
 		s.Name = "stremio-ncore-addon ⚡"
 	}
 	return s
+}
+
+// bingeGroup is what Stremio compares to auto-play the next episode.
+// Single-episode torrents share a group per language and resolution, so
+// auto-play carries over between them. Every other torrent has its own group:
+// a pack, so the next episode stays in it; a file with several episodes, which
+// would play from its start; and a speculated one, which may be another show.
+// The type is checked because ParseSeason reads a movie's year as an episode.
+func bingeGroup(t *ncore.Torrent, file torrentfile.File, typ media.Type) string {
+	base := "stremio-ncore-addon/" + ncore.SourceName + "/"
+	p := videoname.ParseSeason(file.Name)
+	if typ != media.Series || t.IsPack() || t.IsSpeculated || p == nil || p.FullSeason || len(p.EpisodeNumbers) != 1 {
+		return base + t.SourceID
+	}
+	return base + string(t.Language()) + "/" + strings.ToLower(string(t.FileResolution(file.Name)))
 }
 
 // formEscape encodes like JS URLSearchParams: alphanumerics and *-._ stay,

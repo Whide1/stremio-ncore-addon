@@ -2,6 +2,7 @@ package logging
 
 import (
 	"bytes"
+	"log/slog"
 	"strings"
 	"testing"
 )
@@ -25,5 +26,18 @@ func TestFatalLevelDropsError(t *testing.T) {
 	New("fatal", &buf).Error("boom")
 	if buf.Len() != 0 {
 		t.Errorf("error logged at fatal level: %s", buf.String())
+	}
+}
+
+func TestExtraHandlerGetsTheSameLevel(t *testing.T) {
+	var text, extra bytes.Buffer
+	l := NewWith("warn", &text, slog.NewTextHandler(&extra, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	l.With("k", "v").Info("quiet")
+	l.With("k", "v").Warn("loud")
+	if strings.Contains(extra.String(), "quiet") || !strings.Contains(extra.String(), "loud") || !strings.Contains(extra.String(), "k=v") {
+		t.Errorf("extra handler got: %s", extra.String())
+	}
+	if strings.Contains(text.String(), "quiet") || !strings.Contains(text.String(), "loud") {
+		t.Errorf("stderr handler got: %s", text.String())
 	}
 }

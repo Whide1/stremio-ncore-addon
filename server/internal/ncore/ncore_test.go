@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -523,7 +525,7 @@ func TestSearchByIMDbQuery(t *testing.T) {
 	}
 	c := f.client()
 
-	got, err := c.SearchByIMDb(context.Background(), "tt1375666", media.Movie)
+	got, err := c.SearchByIMDb(context.Background(), "tt1375666", media.Movie, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -569,7 +571,7 @@ func TestSearchByTitleSeriesQuery(t *testing.T) {
 		query = r.URL.RawQuery
 		io.WriteString(w, jsonPage(t, 0, nil))
 	}
-	got, err := f.client().SearchByTitle(context.Background(), "The Office/US", media.Series)
+	got, err := f.client().SearchByTitle(context.Background(), "The Office/US", media.Series, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -582,12 +584,39 @@ func TestSearchByTitleSeriesQuery(t *testing.T) {
 	}
 }
 
+func TestSearchSpeculated(t *testing.T) {
+	f := newFake(t)
+	results := []SearchResult{f.result("1", "mentalist.torrent"), f.result("2", "one-battle.torrent")}
+	f.search = func(w http.ResponseWriter, r *http.Request, page int) {
+		io.WriteString(w, jsonPage(t, 2, results))
+	}
+	c := f.client()
+	byIMDb, err := c.SearchByIMDb(context.Background(), "tt1375666", media.Movie, "", "")
+	if err != nil || len(byIMDb) != 2 {
+		t.Fatalf("got %v, %v", byIMDb, err)
+	}
+	for _, tr := range byIMDb {
+		if tr.IsSpeculated {
+			t.Errorf("IMDb result %s is speculated", tr.SourceID)
+		}
+	}
+	byTitle, err := c.SearchByTitle(context.Background(), "Inception", media.Movie, "", "")
+	if err != nil || len(byTitle) != 2 {
+		t.Fatalf("got %v, %v", byTitle, err)
+	}
+	for _, tr := range byTitle {
+		if !tr.IsSpeculated {
+			t.Errorf("title result %s is not speculated", tr.SourceID)
+		}
+	}
+}
+
 func TestSearchRequestFailsIsEmpty(t *testing.T) {
 	f := newFake(t)
 	f.search = func(w http.ResponseWriter, r *http.Request, page int) {
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 	}
-	got, err := f.client().SearchByIMDb(context.Background(), "tt1375666", media.Movie)
+	got, err := f.client().SearchByIMDb(context.Background(), "tt1375666", media.Movie, "", "")
 	if err != nil || len(got) != 0 {
 		t.Fatalf("got %v, %v", got, err)
 	}
@@ -599,7 +628,7 @@ func TestSearchHTMLBodyIsEmpty(t *testing.T) {
 		w.Header().Set("Content-Type", "text/html")
 		io.WriteString(w, readFixture(t, "not-found.html"))
 	}
-	got, err := f.client().SearchByIMDb(context.Background(), "tt1375666", media.Movie)
+	got, err := f.client().SearchByIMDb(context.Background(), "tt1375666", media.Movie, "", "")
 	if err != nil || len(got) != 0 {
 		t.Fatalf("got %v, %v", got, err)
 	}
@@ -608,7 +637,7 @@ func TestSearchHTMLBodyIsEmpty(t *testing.T) {
 func TestSearchLoginFailureIsError(t *testing.T) {
 	f := newFake(t)
 	f.login = func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) }
-	_, err := f.client().SearchByIMDb(context.Background(), "tt1375666", media.Movie)
+	_, err := f.client().SearchByIMDb(context.Background(), "tt1375666", media.Movie, "", "")
 	assertLoginFailure(t, err)
 }
 
@@ -623,7 +652,7 @@ func TestSearchSkipsFailedDownload(t *testing.T) {
 	f.search = func(w http.ResponseWriter, r *http.Request, page int) {
 		io.WriteString(w, jsonPage(t, 3, results))
 	}
-	got, err := f.client().SearchByIMDb(context.Background(), "tt1375666", media.Movie)
+	got, err := f.client().SearchByIMDb(context.Background(), "tt1375666", media.Movie, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -670,7 +699,7 @@ func TestSearchPagesConcurrently(t *testing.T) {
 		}
 		io.WriteString(w, jsonPage(t, 75, all[(page-1)*25:page*25]))
 	}
-	got, err := f.client().SearchByIMDb(context.Background(), "tt1375666", media.Movie)
+	got, err := f.client().SearchByIMDb(context.Background(), "tt1375666", media.Movie, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -691,7 +720,7 @@ func TestSearchHTMLPageNotCached(t *testing.T) {
 	f := newFake(t)
 	c := f.client()
 	for i := 0; i < 2; i++ {
-		if got, err := c.SearchByIMDb(context.Background(), "tt1375666", media.Movie); err != nil || len(got) != 0 {
+		if got, err := c.SearchByIMDb(context.Background(), "tt1375666", media.Movie, "", ""); err != nil || len(got) != 0 {
 			t.Fatalf("got %v, %v", got, err)
 		}
 	}
@@ -708,7 +737,7 @@ func TestSearchJSONPageCached(t *testing.T) {
 	}
 	c := f.client()
 	for i := 0; i < 2; i++ {
-		if got, err := c.SearchByIMDb(context.Background(), "tt1375666", media.Movie); err != nil || len(got) != 1 {
+		if got, err := c.SearchByIMDb(context.Background(), "tt1375666", media.Movie, "", ""); err != nil || len(got) != 1 {
 			t.Fatalf("got %v, %v", got, err)
 		}
 	}
@@ -919,7 +948,7 @@ func TestSearchToleratesUnexpectedFieldTypes(t *testing.T) {
 	f.search = func(w http.ResponseWriter, r *http.Request, p int) { io.WriteString(w, page) }
 	c := f.client()
 	for i := 0; i < 2; i++ {
-		got, err := c.SearchByIMDb(context.Background(), "tt1375666", media.Movie)
+		got, err := c.SearchByIMDb(context.Background(), "tt1375666", media.Movie, "", "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -954,5 +983,437 @@ func TestParsePageNumericFields(t *testing.T) {
 	}
 	if tr := NewTorrent(r, &torrentfile.Details{}); tr.Seeders != 42 || tr.SourceID != "3037290" {
 		t.Fatalf("torrent = %+v", tr)
+	}
+}
+
+// --- Parsed torrent details on disk and skipping other episodes ----------
+
+func TestOtherEpisode(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		skip bool
+	}{
+		{"Show.S01E02.1080p.WEB.x264-GRP", false},
+		{"Show.S01E03.1080p.WEB.x264-GRP", true},
+		{"Show.S02E02.1080p.WEB.x264-GRP", true},
+		{"show.s01e03.hun", true},
+		{"Show.S01.1080p.BluRay", false},
+		{"Show.S02.1080p.BluRay", true},
+		{"Show.Season.1.1080p", false},
+		{"Show.2026.1080p.WEB", false},
+		{"Show.S2026.1080p", false},
+		{"Show.1080p.HUN", false},
+		{"Show.S01-S05.1080p", false},
+		{"Show.S03-S05.1080p", false},
+		{"Show.S03-05.1080p", false},
+		{"Show.S03E01-E10.1080p", false},
+		{"Show.S03E01-10.1080p", false},
+		{"Show.S01E03E04.1080p", false},
+		{"Show.S01E03.E04.1080p", false},
+		{"Show.S01E03+04.1080p", false},
+		{"Show.S01E03 & E04 1080p", false},
+		{"Show.S03 - S05 1080p", false},
+		{"Show.S02+S03.1080p", false},
+		{"Show S01E03 1080p", true},
+		{"Show.S01E03.S01E04.1080p", false},
+		{"Show.S02.S03.1080p", false},
+		{"Show.S03.S01E02.1080p", false},
+		{"Show.S01E03Proper.1080p", false},
+		{"Show.Se7en.1080p", false},
+		{"", false},
+		{"Show.S01E01_02.1080p", false},
+		{"Show.S01E01/02.1080p", false},
+		{"Show.S01E01.02.03.1080p", false},
+		{"Show S01E01 to 08 1080p", false},
+		{"Show S01 to 05 1080p", false},
+		{"Show.S01.02.03.1080p", false},
+		{"Show S01 es 02 evad 1080p", false},
+		{"Show.S01E01\u201408.1080p", false},
+		{"Show S01E03 1080p", true},
+		{"Show.S01E03.720p", true},
+		{"Show.S01E03.2026", true},
+		{"Show.S01E03.2160p.WEB", true},
+	} {
+		if got := otherEpisode(tc.name, "1", "2"); got != tc.skip {
+			t.Errorf("otherEpisode(%q, 1, 2) = %v, want %v", tc.name, got, tc.skip)
+		}
+	}
+	for _, args := range [][2]string{{"", ""}, {"1", ""}, {"", "2"}, {"x", "2"}, {"1", "y"}} {
+		if otherEpisode("Show.S09E09", args[0], args[1]) {
+			t.Errorf("otherEpisode with season %q episode %q skipped", args[0], args[1])
+		}
+	}
+	for _, name := range []string{"Show S01 to 05 1080p", "Show.S01.02.03.1080p", "Show S01 es 02 evad 1080p"} {
+		if otherEpisode(name, "2", "5") {
+			t.Errorf("otherEpisode(%q, 2, 5) skipped a season list", name)
+		}
+	}
+	// Season 0 is the specials: a season pack may hold them, a single episode may not.
+	if otherEpisode("Show.S01.1080p.BluRay", "0", "2") || !otherEpisode("Show.S01E03.1080p", "0", "2") {
+		t.Error("season 0 request: season-only marker skipped or other episode kept")
+	}
+	if otherEpisode("Show.S01E02", "01", "002") || !otherEpisode("Show.S01E03", "01", "002") {
+		t.Error("leading zeros are not ignored")
+	}
+}
+
+func TestSeriesSearchDownloadsOnlyMatching(t *testing.T) {
+	f := newFake(t)
+	names := map[string]string{
+		"1": "Show.S01E01.1080p", "2": "Show.S01E02.1080p", "3": "Show.S02.1080p",
+		"4": "Show.S01.1080p", "5": "Show.S01-S05.1080p", "6": "Show.1080p",
+	}
+	var results []SearchResult
+	for _, id := range []string{"1", "2", "3", "4", "5", "6"} {
+		r := f.result(id, "mentalist.torrent")
+		r.ReleaseName = names[id]
+		results = append(results, r)
+	}
+	f.search = func(w http.ResponseWriter, r *http.Request, page int) {
+		io.WriteString(w, jsonPage(t, len(results), results))
+	}
+	logs := captureLogs(t)
+	got, err := f.client().SearchByIMDb(context.Background(), "tt1", media.Series, "1", "2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"2", "4", "5", "6"}; !slices.Equal(ids(got), want) {
+		t.Fatalf("got %v, want %v", ids(got), want)
+	}
+	for _, id := range []string{"1", "3"} {
+		if n := f.count("/torrents.php?action=download&id=" + id + "&key=secretkey" + id); n != 0 {
+			t.Errorf("torrent %s was downloaded %d times", id, n)
+		}
+	}
+	if !strings.Contains(logs.String(), "skipped=2") {
+		t.Errorf("logs lack skipped=2: %s", logs)
+	}
+
+	// Without season and episode nothing is skipped.
+	f2 := newFake(t)
+	f2.files, f2.search = f.files, f.search
+	got, err = f2.client().SearchByTitle(context.Background(), "Show", media.Series, "", "")
+	if err != nil || len(got) != 6 {
+		t.Fatalf("got %v, %v", ids(got), err)
+	}
+}
+
+func TestSearchLogsTimings(t *testing.T) {
+	f := newFake(t)
+	results := []SearchResult{f.result("1", "mentalist.torrent"), f.resultNoFile("2")}
+	f.search = func(w http.ResponseWriter, r *http.Request, page int) {
+		io.WriteString(w, jsonPage(t, 2, results))
+	}
+	c := f.client()
+	c.UseDetailsDir(t.TempDir())
+	logs := captureLogs(t)
+	if _, err := c.SearchByIMDb(context.Background(), "tt1375666", media.Movie, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	var line string
+	for _, l := range strings.Split(logs.String(), "\n") {
+		if strings.Contains(l, `msg="nCore search"`) {
+			line = l
+		}
+	}
+	for _, key := range []string{"level=INFO", "login_ms=", "pages_ms=", "torrents_ms=", "results=2", "skipped=0",
+		"from_disk=0", "downloaded=1", "failed=1", "slowest_ms="} {
+		if !strings.Contains(line, key) {
+			t.Errorf("log line %q lacks %s", line, key)
+		}
+	}
+	for _, secret := range []string{"secretkey", passVal, "tt1375666", "action=download"} {
+		if strings.Contains(line, secret) {
+			t.Errorf("log line contains %q", secret)
+		}
+	}
+}
+
+func detailsFiles(t *testing.T, dir string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(filepath.Join(dir, "v1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	return names
+}
+
+func searchTwoMovies(t *testing.T, f *fakeNcore) []SearchResult {
+	t.Helper()
+	results := []SearchResult{f.result("1", "mentalist.torrent"), f.result("2", "one-battle.torrent")}
+	f.search = func(w http.ResponseWriter, r *http.Request, page int) {
+		io.WriteString(w, jsonPage(t, 2, results))
+	}
+	return results
+}
+
+func TestDetailsSurviveANewClient(t *testing.T) {
+	f := newFake(t)
+	searchTwoMovies(t, f)
+	dir := t.TempDir()
+	c := f.client()
+	c.UseDetailsDir(dir)
+	first, err := c.SearchByIMDb(context.Background(), "tt1", media.Movie, "", "")
+	if err != nil || len(first) != 2 {
+		t.Fatalf("got %v, %v", first, err)
+	}
+	if got := f.countPrefix("/torrents.php?action=download"); got != 2 {
+		t.Fatalf("first search downloaded %d torrents", got)
+	}
+
+	// A new client (a restart) with a fresh cookie jar and memory cache.
+	logs := captureLogs(t)
+	c2 := f.client()
+	c2.UseDetailsDir(dir)
+	second, err := c2.SearchByIMDb(context.Background(), "tt1", media.Movie, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := f.countPrefix("/torrents.php?action=download"); got != 2 {
+		t.Fatalf("second search downloaded again: %d requests", got)
+	}
+	if !slices.Equal(ids(second), []string{"1", "2"}) || second[0].InfoHash != first[0].InfoHash ||
+		second[1].Name != first[1].Name || len(second[0].Files) != len(first[0].Files) {
+		t.Fatalf("stored details differ: %+v vs %+v", second, first)
+	}
+	if !strings.Contains(logs.String(), "from_disk=2") || !strings.Contains(logs.String(), "downloaded=0") {
+		t.Errorf("logs: %s", logs)
+	}
+}
+
+func TestStoredDetailsHoldNoSecrets(t *testing.T) {
+	f := newFake(t)
+	searchTwoMovies(t, f)
+	dir := t.TempDir()
+	c := f.client()
+	c.UseDetailsDir(dir)
+	if _, err := c.SearchByIMDb(context.Background(), "tt1", media.Movie, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := detailsFiles(t, dir); !slices.Equal(got, []string{"1.json", "2.json"}) {
+		t.Fatalf("files %v", got)
+	}
+	for _, name := range detailsFiles(t, dir) {
+		p := filepath.Join(dir, "v1", name)
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, secret := range []string{"secretkey", "action=download", f.srv.URL, "http"} {
+			if strings.Contains(string(b), secret) {
+				t.Errorf("%s contains %q", name, secret)
+			}
+		}
+		if fi, _ := os.Stat(p); fi.Mode().Perm() != 0o600 {
+			t.Errorf("%s mode %v", name, fi.Mode())
+		}
+	}
+	if fi, _ := os.Stat(filepath.Join(dir, "v1")); fi.Mode().Perm() != 0o700 {
+		t.Errorf("directory mode %v", fi.Mode())
+	}
+	if len(detailsFiles(t, dir)) != 2 {
+		t.Error("temporary files left behind")
+	}
+}
+
+func TestCorruptStoredDetailsAreReplaced(t *testing.T) {
+	f := newFake(t)
+	searchTwoMovies(t, f)
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "v1"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// 1: not JSON, 2: valid JSON without a hash or files.
+	os.WriteFile(filepath.Join(dir, "v1", "1.json"), []byte("{not json"), 0o600)
+	os.WriteFile(filepath.Join(dir, "v1", "2.json"), []byte(`{"Name":"x"}`), 0o600)
+	c := f.client()
+	c.UseDetailsDir(dir)
+	got, err := c.SearchByIMDb(context.Background(), "tt1", media.Movie, "", "")
+	if err != nil || len(got) != 2 {
+		t.Fatalf("got %v, %v", got, err)
+	}
+	if n := f.countPrefix("/torrents.php?action=download"); n != 2 {
+		t.Fatalf("downloads %d, want 2", n)
+	}
+	for _, id := range []string{"1", "2"} {
+		var d torrentfile.Details
+		b, _ := os.ReadFile(filepath.Join(dir, "v1", id+".json"))
+		if err := json.Unmarshal(b, &d); err != nil || d.InfoHash == "" || len(d.Files) == 0 {
+			t.Errorf("%s.json not replaced: %q (%v)", id, b, err)
+		}
+	}
+}
+
+func TestNonNumericIDIsNeverStored(t *testing.T) {
+	f := newFake(t)
+	r := f.result("../evil", "mentalist.torrent")
+	ok := f.result("7", "one-battle.torrent")
+	f.search = func(w http.ResponseWriter, _ *http.Request, page int) {
+		io.WriteString(w, jsonPage(t, 2, []SearchResult{r, ok}))
+	}
+	dir := t.TempDir()
+	c := f.client()
+	c.UseDetailsDir(dir)
+	for i := 0; i < 2; i++ {
+		got, err := c.SearchByIMDb(context.Background(), "tt1", media.Movie, "", "")
+		if err != nil || len(got) != 2 {
+			t.Fatalf("got %v, %v", got, err)
+		}
+	}
+	if got := detailsFiles(t, dir); !slices.Equal(got, []string{"7.json"}) {
+		t.Fatalf("files %v", got)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "evil.json")); err == nil {
+		t.Fatal("a file escaped the store directory")
+	}
+	for _, id := range []string{"", "1a", "-1", " 1", strings.Repeat("1", 21), "１"} {
+		if validID(id) {
+			t.Errorf("validID(%q)", id)
+		}
+	}
+	if !validID("12345") || !validID(strings.Repeat("9", 20)) {
+		t.Error("valid ID rejected")
+	}
+}
+
+func TestUnwritableDetailsDirStillGivesAList(t *testing.T) {
+	f := newFake(t)
+	searchTwoMovies(t, f)
+	blocker := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := f.client()
+	c.UseDetailsDir(filepath.Join(blocker, "sub")) // a directory below a file cannot be made
+	logs := captureLogs(t)
+	got, err := c.SearchByIMDb(context.Background(), "tt1", media.Movie, "", "")
+	if err != nil || !slices.Equal(ids(got), []string{"1", "2"}) {
+		t.Fatalf("got %v, %v", ids(got), err)
+	}
+	if n := strings.Count(logs.String(), "level=WARN"); n != 1 {
+		t.Errorf("%d warnings, want 1: %s", n, logs)
+	}
+}
+
+func TestDetailsOrderKeptWithHitsAndMisses(t *testing.T) {
+	f := newFake(t)
+	results := searchTwoMovies(t, f)
+	results = append(results, f.result("3", "mentalist.torrent"), f.result("4", "one-battle.torrent"))
+	f.search = func(w http.ResponseWriter, r *http.Request, page int) {
+		io.WriteString(w, jsonPage(t, len(results), results))
+	}
+	dir := t.TempDir()
+	// Seed 2 and 4 on disk through a first client.
+	seed := f.client()
+	seed.UseDetailsDir(dir)
+	seedStore := seed.details
+	for _, id := range []string{"2", "4"} {
+		b := f.files[id]
+		d, err := torrentfile.Parse(b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := seedStore.put(id, d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c := f.client()
+	c.UseDetailsDir(dir)
+	got, err := c.SearchByIMDb(context.Background(), "tt1", media.Movie, "", "")
+	if err != nil || !slices.Equal(ids(got), []string{"1", "2", "3", "4"}) {
+		t.Fatalf("got %v, %v", ids(got), err)
+	}
+	if n := f.countPrefix("/torrents.php?action=download"); n != 2 {
+		t.Fatalf("downloads %d, want 2 (only the misses)", n)
+	}
+}
+
+func TestDetailsStorePrune(t *testing.T) {
+	dir := t.TempDir()
+	s := newDetailsStore(dir)
+	d := &torrentfile.Details{InfoHash: "aa", Name: "n", Files: []torrentfile.File{{Name: "f"}}}
+	for _, id := range []string{"1", "2"} {
+		if err := s.put(id, d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := time.Now().Add(-100 * day)
+	if err := os.Chtimes(filepath.Join(dir, "v1", "1.json"), old, old); err != nil {
+		t.Fatal(err)
+	}
+	s.prune(time.Now().Add(-90 * day))
+	if got := detailsFiles(t, dir); !slices.Equal(got, []string{"2.json"}) {
+		t.Fatalf("files after prune: %v", got)
+	}
+	var nilStore *detailsStore
+	nilStore.prune(time.Now()) // a disabled store is a no-op
+	if _, ok := nilStore.get("1"); ok || nilStore.put("1", d) != nil {
+		t.Error("nil store is not inert")
+	}
+}
+
+func TestDetailsWithInvalidUTF8AreNotStored(t *testing.T) {
+	s := newDetailsStore(t.TempDir())
+	bad := "caf\xe9" // Latin-2/Latin-1 byte: JSON would turn it into U+FFFD
+	for name, d := range map[string]*torrentfile.Details{
+		"name":      {InfoHash: "aa", Name: bad, Files: []torrentfile.File{{Name: "a", Path: "a"}}},
+		"file name": {InfoHash: "aa", Name: "ok", Files: []torrentfile.File{{Name: bad, Path: "a"}}},
+		"file path": {InfoHash: "aa", Name: "ok", Files: []torrentfile.File{{Name: "a", Path: bad}}},
+	} {
+		if err := s.put("1", d); err != nil {
+			t.Errorf("%s: put = %v", name, err)
+		}
+		if _, ok := s.get("1"); ok {
+			t.Errorf("%s: details with invalid UTF-8 were stored", name)
+		}
+	}
+}
+
+func TestDownloadTorrentRefreshesStoredDetails(t *testing.T) {
+	f := newFake(t)
+	r := f.result("1", "mentalist.torrent")
+	dir := t.TempDir()
+	c := f.client()
+	c.UseDetailsDir(dir)
+	stale := &torrentfile.Details{InfoHash: "stale", Name: "old", Files: []torrentfile.File{{Name: "a", Path: "a", Length: 1}}}
+	if err := c.details.put("1", stale); err != nil {
+		t.Fatal(err)
+	}
+	_, d, err := c.DownloadTorrent(context.Background(), r.DownloadURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, ok := c.details.get("1")
+	if !ok || got.InfoHash != d.InfoHash || got.InfoHash == "stale" {
+		t.Fatalf("stored details = %+v, want the fresh %s", got, d.InfoHash)
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, "v1", "1.json"))
+	if strings.Contains(string(b), "secretkey") {
+		t.Errorf("stored details hold the passkey: %s", b)
+	}
+}
+
+// The stored JSON is read back by later versions. When this fails, a field
+// of torrentfile.Details changed: bump detailsVersion in store.go too, so old
+// files are not read with the new meaning, then update the expected text.
+func TestStoredDetailsGolden(t *testing.T) {
+	dir := t.TempDir()
+	s := newDetailsStore(dir)
+	d := &torrentfile.Details{InfoHash: "0123456789abcdef0123456789abcdef01234567", Name: "Show.S01",
+		Files: []torrentfile.File{{Name: "a.mkv", Path: "Show.S01/a.mkv", Length: 10, Offset: 0}, {Name: "b.srt", Path: "Show.S01/b.srt", Length: 2, Offset: 10}}}
+	if err := s.put("7", d); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, detailsVersion, "7.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = `{"InfoHash":"0123456789abcdef0123456789abcdef01234567","Name":"Show.S01","Files":[{"Name":"a.mkv","Path":"Show.S01/a.mkv","Length":10,"Offset":0},{"Name":"b.srt","Path":"Show.S01/b.srt","Length":2,"Offset":10}]}`
+	if string(b) != want {
+		t.Fatalf("the stored JSON of torrentfile.Details changed: bump detailsVersion (now %q) and update this test.\ngot  %s\nwant %s", detailsVersion, b, want)
 	}
 }

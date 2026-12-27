@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/Whide1/stremio-ncore-addon/server/internal/httpx"
 	"github.com/Whide1/stremio-ncore-addon/server/internal/torrentfile"
 )
 
@@ -74,6 +75,9 @@ func (f *TorrentFetcher) Download(ctx context.Context, rawURL string) ([]byte, *
 		return nil, nil, fmt.Errorf("fetch torrent %s: %w", safe, f.cause(ctx, err))
 	}
 	defer resp.Body.Close()
+	if t, ok := ctx.Value(traceKey{}).(*Trace); ok {
+		t.status.Store(int32(resp.StatusCode))
+	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return nil, nil, fmt.Errorf("fetch torrent %s: status %d", safe, resp.StatusCode)
 	}
@@ -94,11 +98,7 @@ func (f *TorrentFetcher) cause(ctx context.Context, err error) error {
 	if errors.Is(context.Cause(ctx), ErrDispatchTimeout) {
 		return fmt.Errorf("timed out after %v", f.Timeout)
 	}
-	var ue *url.Error
-	if errors.As(err, &ue) {
-		return ue.Err
-	}
-	return err
+	return httpx.BareCause(err)
 }
 
 // RedactURL returns scheme://host/path of raw, dropping query, fragment and

@@ -25,9 +25,9 @@ type Env struct {
 	PreloadTorrentThreshold     float64
 	PreloadTorrentFileThreshold float64
 
-	AddonDir     string
-	DownloadsDir string
-	HTTPCacheDir string
+	AddonDir        string
+	DownloadsDir    string
+	TorrentCacheDir string
 
 	NcoreUsername string
 	NcorePassword string
@@ -44,6 +44,14 @@ type Env struct {
 	// ClientURL is a dev server to forward pages to when WebDir is empty (for
 	// example Vite); nil when CLIENT_URL is unset.
 	ClientURL *url.URL
+
+	// OtelEndpoint is OTEL_EXPORTER_OTLP_ENDPOINT, the collector telemetry is
+	// sent to. Empty turns telemetry off.
+	OtelEndpoint string
+	// OtelDisabled is true when OTEL_SDK_DISABLED is "true" (any case, as the
+	// OpenTelemetry specification says); telemetry is then off whatever the
+	// endpoint.
+	OtelDisabled bool
 }
 
 var logLevels = []string{"debug", "info", "warn", "error", "fatal"}
@@ -73,12 +81,18 @@ func Load(lookup func(string) (string, bool)) (*Env, error) {
 	}
 	e.WebDir = p.string("WEB_DIR", "")
 	e.ClientURL = p.optionalURL("CLIENT_URL")
+	if u := p.optionalURL("OTEL_EXPORTER_OTLP_ENDPOINT"); u != nil {
+		e.OtelEndpoint = u.String()
+	}
+	if v, _ := lookup("OTEL_SDK_DISABLED"); strings.EqualFold(v, "true") {
+		e.OtelDisabled = true
+	}
 	if len(p.errs) > 0 {
 		return nil, errors.Join(p.errs...)
 	}
 	// Like the TS server, DOWNLOADS_DIR is always derived from ADDON_DIR.
 	e.DownloadsDir = DownloadsDirFor(e.AddonDir)
-	e.HTTPCacheDir = filepath.Join(e.AddonDir, "cache", "http")
+	e.TorrentCacheDir = filepath.Join(e.AddonDir, "cache", "torrents")
 	return e, nil
 }
 

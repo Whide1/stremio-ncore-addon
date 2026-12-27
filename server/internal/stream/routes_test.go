@@ -33,8 +33,9 @@ const (
 )
 
 type searchCall struct {
-	by, query string
-	typ       media.Type
+	by, query       string
+	typ             media.Type
+	season, episode string
 }
 
 type fakeSearcher struct {
@@ -46,17 +47,17 @@ type fakeSearcher struct {
 	calls    []searchCall
 }
 
-func (f *fakeSearcher) SearchByIMDb(_ context.Context, id string, t media.Type) ([]*ncore.Torrent, error) {
+func (f *fakeSearcher) SearchByIMDb(_ context.Context, id string, t media.Type, season, episode string) ([]*ncore.Torrent, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.calls = append(f.calls, searchCall{"imdb", id, t})
+	f.calls = append(f.calls, searchCall{"imdb", id, t, season, episode})
 	return f.byIMDb, f.imdbErr
 }
 
-func (f *fakeSearcher) SearchByTitle(_ context.Context, title string, t media.Type) ([]*ncore.Torrent, error) {
+func (f *fakeSearcher) SearchByTitle(_ context.Context, title string, t media.Type, season, episode string) ([]*ncore.Torrent, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.calls = append(f.calls, searchCall{"title", title, t})
+	f.calls = append(f.calls, searchCall{"title", title, t, season, episode})
 	return f.byTitle, f.titleErr
 }
 
@@ -225,7 +226,7 @@ func TestListValidRequest(t *testing.T) {
 	if string(gb) != string(wb) {
 		t.Fatalf("got  %s\nwant %s", gb, wb)
 	}
-	if !slices.Equal(g.s.calls, []searchCall{{"imdb", "tt1234567", media.Movie}}) {
+	if !slices.Equal(g.s.calls, []searchCall{{"imdb", "tt1234567", media.Movie, "", ""}}) {
 		t.Fatalf("calls %+v", g.s.calls)
 	}
 	if len(g.tb.keys) != 0 {
@@ -256,7 +257,7 @@ func TestListSeriesSeasonEpisode(t *testing.T) {
 	}
 	g.s.byIMDb = []*ncore.Torrent{pack}
 	b := decode(t, g.get("/api/auth/"+aliceAPIToken+"/stream/series/tt1:2:3.json"))
-	if !slices.Equal(g.s.calls, []searchCall{{"imdb", "tt1", media.Series}}) {
+	if !slices.Equal(g.s.calls, []searchCall{{"imdb", "tt1", media.Series, "2", "3"}}) {
 		t.Fatalf("calls %+v", g.s.calls)
 	}
 	if len(b.Streams) != 1 || b.Streams[0].FileIdx == nil || *b.Streams[0].FileIdx != 1 {
@@ -291,10 +292,13 @@ func TestListTitleFallback(t *testing.T) {
 	g := newRig(t, dbtest.Fixture(t))
 	g.s.byIMDb = []*ncore.Torrent{{SourceID: "1", InfoHash: "00", Category: "hd"}} // no files: filtered out
 	g.meta.name, g.meta.err = "The Movie", nil
-	g.s.byTitle = []*ncore.Torrent{tsMovie()}
+	spec := tsMovie()
+	spec.IsSpeculated = true // what ncore.Client.SearchByTitle returns
+	g.s.byTitle = []*ncore.Torrent{spec}
 	b := decode(t, g.get("/api/auth/"+aliceAPIToken+"/stream/movie/tt1234567"))
-	want := []searchCall{{"imdb", "tt1234567", media.Movie}, {"title", "The Movie", media.Movie}}
-	if !slices.Equal(g.s.calls, want) || len(b.Streams) != 1 || !strings.HasPrefix(b.Streams[0].Description, "⭐️ Recommended\n") {
+	want := []searchCall{{"imdb", "tt1234567", media.Movie, "", ""}, {"title", "The Movie", media.Movie, "", ""}}
+	if !slices.Equal(g.s.calls, want) || len(b.Streams) != 1 ||
+		!strings.HasPrefix(b.Streams[0].Description, "⚠️ Speculated source ⚠️\n") || strings.Contains(b.Streams[0].Description, "Recommended") {
 		t.Fatalf("calls %+v body %+v", g.s.calls, b)
 	}
 	if !slices.Equal(g.meta.calls, []string{"movie/tt1234567"}) {
@@ -380,6 +384,20 @@ func TestTorboxLabelsCached(t *testing.T) {
 	}
 	if len(g.tb.cachedCalls) != 1 || !slices.Equal(g.tb.cachedCalls[0], []string{testHash}) || g.tb.keys[0] != "K" {
 		t.Fatalf("cached calls %+v keys %v", g.tb.cachedCalls, g.tb.keys)
+	}
+}
+
+func TestTorboxCachedRanksFirst(t *testing.T) {
+	g := torboxRig(t)
+	second := tsMovie()
+	second.SourceID, second.InfoHash = "7654321", "1111111111111111111111111111111111111111"
+	g.s.byIMDb = append(g.s.byIMDb, second)
+	g.tb.cached = map[string]bool{second.InfoHash: true}
+	b := decode(t, g.get("/api/auth/"+aliceAPIToken+"/stream/movie/tt1234567"))
+	if len(b.Streams) != 2 || !strings.Contains(b.Streams[0].URL, "torrentSourceId=7654321") ||
+		!strings.HasPrefix(b.Streams[0].Description, "⚡ TorBox\n⭐️ Recommended\n") ||
+		!strings.HasPrefix(b.Streams[1].Description, "⏳") {
+		t.Fatalf("%+v", b)
 	}
 }
 
@@ -522,7 +540,7 @@ func TestListPercentEncodedIMDbID(t *testing.T) {
 	}
 	g.s.byIMDb = []*ncore.Torrent{pack}
 	b := decode(t, g.get("/api/auth/"+aliceAPIToken+"/stream/series/tt1%3A2%3A3.json"))
-	if !slices.Equal(g.s.calls, []searchCall{{"imdb", "tt1", media.Series}}) {
+	if !slices.Equal(g.s.calls, []searchCall{{"imdb", "tt1", media.Series, "2", "3"}}) {
 		t.Fatalf("calls %+v", g.s.calls)
 	}
 	if len(b.Streams) != 1 || *b.Streams[0].FileIdx != 1 {
@@ -532,7 +550,7 @@ func TestListPercentEncodedIMDbID(t *testing.T) {
 	g.s.calls = nil
 	g.s.byIMDb = []*ncore.Torrent{tsMovie()}
 	b = decode(t, g.get("/api/auth/"+aliceAPIToken+"/stream/m%6Fvie/tt1234567%2Ejson"))
-	if !slices.Equal(g.s.calls, []searchCall{{"imdb", "tt1234567", media.Movie}}) || len(b.Streams) != 1 {
+	if !slices.Equal(g.s.calls, []searchCall{{"imdb", "tt1234567", media.Movie, "", ""}}) || len(b.Streams) != 1 {
 		t.Fatalf("calls %+v body %+v", g.s.calls, b)
 	}
 }
@@ -550,5 +568,41 @@ func TestListMalformedEscape(t *testing.T) {
 	}
 	if len(g.s.calls) != 0 {
 		t.Fatal("searched")
+	}
+}
+
+func TestListPassesSeasonEpisodeToTitleSearch(t *testing.T) {
+	g := newRig(t, dbtest.Fixture(t))
+	g.meta.name, g.meta.err = "The Show", nil
+	b := decode(t, g.get("/api/auth/"+aliceAPIToken+"/stream/series/tt1:2:3"))
+	want := []searchCall{{"imdb", "tt1", media.Series, "2", "3"}, {"title", "The Show", media.Series, "2", "3"}}
+	if !slices.Equal(g.s.calls, want) || len(b.Streams) != 0 {
+		t.Fatalf("calls %+v body %+v", g.s.calls, b)
+	}
+}
+
+func TestListLogsTimings(t *testing.T) {
+	g := newRig(t, dbtest.Fixture(t))
+	g.s.byIMDb = []*ncore.Torrent{tsMovie()}
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	decode(t, g.get("/api/auth/"+aliceAPIToken+"/stream/movie/tt1234567"))
+	line := ""
+	for _, l := range strings.Split(logs.String(), "\n") {
+		if strings.Contains(l, `msg="Stream list"`) {
+			line = l
+		}
+	}
+	for _, key := range []string{"level=INFO", "total_ms=", "ncore_ms=", "torbox_ms=", "streams=1"} {
+		if !strings.Contains(line, key) {
+			t.Errorf("log line %q lacks %s", line, key)
+		}
+	}
+	for _, secret := range []string{aliceAPIToken, "tt1234567"} {
+		if strings.Contains(line, secret) {
+			t.Errorf("log line contains %q", secret)
+		}
 	}
 }

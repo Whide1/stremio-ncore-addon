@@ -10,12 +10,14 @@ import (
 	"path"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/Whide1/stremio-ncore-addon/server/internal/auth"
 	"github.com/Whide1/stremio-ncore-addon/server/internal/config"
 	"github.com/Whide1/stremio-ncore-addon/server/internal/httpx"
 	"github.com/Whide1/stremio-ncore-addon/server/internal/static"
 	"github.com/Whide1/stremio-ncore-addon/server/internal/stream"
+	"github.com/Whide1/stremio-ncore-addon/server/internal/telemetry"
 	"github.com/Whide1/stremio-ncore-addon/server/internal/torbox"
 	"github.com/Whide1/stremio-ncore-addon/server/internal/torrentstore"
 )
@@ -87,13 +89,25 @@ func redirect(w http.ResponseWriter, location string) {
 // getTorbox plays q through TorBox: the placeholder video while TorBox
 // downloads, then a redirect to the file's CDN link.
 // ctx is the request's work context (see workContext).
-func (p *player) getTorbox(ctx context.Context, w http.ResponseWriter, r *http.Request, q playQuery) error {
+func (p *player) getTorbox(ctx context.Context, w http.ResponseWriter, r *http.Request, q playQuery) (err error) {
+	playStart := time.Now()
+	ctx, span := telemetry.Start(ctx, "torbox.play", telemetry.Bool("range", r.Header.Get("Range") != ""),
+		telemetry.Bool("finished", false))
+	defer func() {
+		if err != nil {
+			span.Fail()
+		}
+		span.End()
+		telemetry.Play(time.Since(playStart), "torbox")
+	}()
 	infoHash := strings.ToLower(q.infoHash)
 	// TS order: the view is recorded before TorBox is asked.
 	if err := p.deps.Torrents.RecordView(ctx, auth.UserFrom(ctx).ID, infoHash); err != nil {
 		return err
 	}
+	ensureStart := time.Now()
 	tor, err := p.deps.Torbox.Ensure(ctx, infoHash, q.sourceID)
+	ensureDur := time.Since(ensureStart)
 	if err != nil {
 		return err
 	}
@@ -101,7 +115,7 @@ func (p *player) getTorbox(ctx context.Context, w http.ResponseWriter, r *http.R
 		return httpx.Errorf(http.StatusBadGateway, `TorBox could not download "%s": %s`, tor.Name, tor.DownloadState)
 	}
 	if !tor.DownloadFinished {
-		slog.Info(fmt.Sprintf(`TorBox is still downloading "%s" (%d%%, %s)`, tor.Name, int(math.Round(tor.Progress*100)), tor.DownloadState))
+		slog.InfoContext(ctx, fmt.Sprintf(`TorBox is still downloading "%s" (%d%%, %s)`, tor.Name, int(math.Round(tor.Progress*100)), tor.DownloadState))
 		redirect(w, stream.RequestBase(r, config.From(ctx))+"/"+static.PlaceholderFile)
 		return nil
 	}
@@ -113,10 +127,14 @@ func (p *player) getTorbox(ctx context.Context, w http.ResponseWriter, r *http.R
 	if err != nil {
 		return err
 	}
+	span.Set(telemetry.Bool("finished", true))
+	linkStart := time.Now()
 	link, err := p.deps.TorboxClient.DownloadLink(ctx, key, tor.ID, file.ID, ClientIP(r))
 	if err != nil {
 		return err
 	}
+	slog.InfoContext(ctx, "TorBox playback", "ensure_ms", ensureDur.Milliseconds(), "link_ms", time.Since(linkStart).Milliseconds(),
+		"range", r.Header.Get("Range"))
 	redirect(w, link)
 	return nil
 }

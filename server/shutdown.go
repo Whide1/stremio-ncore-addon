@@ -15,13 +15,15 @@ const shutdownTimeout = 8 * time.Second
 
 // Each step of the shutdown ends by its own fraction of the budget, counted
 // from the start, so a step that runs out of time does not take the time of
-// the steps after it: the servers drain until 1/2 (then their connections
+// the steps after it: the servers drain until 7/16 (then their connections
 // are force-closed), the scheduler job and the startup work are awaited until
-// 5/8, the engine closes until 15/16 and the database until the end.
+// 9/16, the engine closes until 13/16, the database until 14/16 and the
+// telemetry flush, which has 2 s of its own, until the end.
 const (
-	serversShare = 8 // of 16
-	waitShare    = 10
-	engineShare  = 15
+	serversShare = 7 // of 16
+	waitShare    = 9
+	engineShare  = 13
+	dbShare      = 14
 )
 
 // server is the part of *http.Server the shutdown uses.
@@ -39,6 +41,7 @@ type lifecycle struct {
 	background       <-chan struct{}        // closed once background work has returned
 	closeEngine      func() error           // flushes bitfields to the database
 	closeDB          func() error
+	flushTelemetry   func() error // exports what is still buffered; nil skips it
 }
 
 // shutdown stops everything in order within budget: streams, background work
@@ -83,10 +86,18 @@ func (l *lifecycle) shutdown(budget time.Duration) error {
 		slog.Debug("Torrent client stopped.")
 	}
 	slog.Debug("Closing database connection...")
-	if err := runUntil(l.closeDB, by(16)); err != nil {
+	if err := runUntil(l.closeDB, by(dbShare)); err != nil {
 		fail("Failed to close database connection", err)
 	} else {
 		slog.Debug("Database connection closed.")
+	}
+	// Last, so the spans and logs of every step above are included. It is
+	// bounded by its own 2 s limit as well, whatever the collector does. A
+	// collector that is down is no reason to report a failed shutdown.
+	if l.flushTelemetry != nil {
+		if err := runUntil(l.flushTelemetry, by(16)); err != nil {
+			slog.Warn("Failed to flush telemetry", "error", err)
+		}
 	}
 	return errors.Join(errs...)
 }

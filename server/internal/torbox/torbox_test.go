@@ -380,3 +380,25 @@ func TestDownloadLinkErrorsNeverContainKey(t *testing.T) {
 		t.Fatalf("msg %q err %q", m, err)
 	}
 }
+
+func TestMalformedRedirectNeverLeaksKey(t *testing.T) {
+	const key = "SECRETKEY"
+	// Go's client puts the whole Location into the error for a bad one; the
+	// server echoes the query, which holds the key.
+	c := newSrv(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Location", "http://%zz/"+r.URL.RawQuery)
+		w.WriteHeader(http.StatusFound)
+	})
+	_, err := c.DownloadLink(context.Background(), key, 5, 3, "")
+	if err == nil {
+		t.Fatal("want error")
+	}
+	for e := err; e != nil; e = errors.Unwrap(e) {
+		if strings.Contains(e.Error(), key) {
+			t.Fatalf("error leaks the key: %q", e)
+		}
+	}
+	if strings.Contains(fmt.Sprintf("%+v %#v", err, err), key) {
+		t.Fatalf("error leaks the key: %+v", err)
+	}
+}

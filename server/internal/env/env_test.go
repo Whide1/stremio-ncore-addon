@@ -23,8 +23,8 @@ func TestLoadDefaults(t *testing.T) {
 	if e.Port != 3000 || e.HTTPSPort != 3443 || e.TorrentPort != 6881 {
 		t.Errorf("unexpected ports: %d %d %d", e.Port, e.HTTPSPort, e.TorrentPort)
 	}
-	if e.DownloadsDir != "/addon/downloads" || e.HTTPCacheDir != "/addon/cache/http" {
-		t.Errorf("unexpected dirs: %q %q", e.DownloadsDir, e.HTTPCacheDir)
+	if e.DownloadsDir != "/addon/downloads" || e.TorrentCacheDir != "/addon/cache/torrents" {
+		t.Errorf("unexpected dirs: %q %q", e.DownloadsDir, e.TorrentCacheDir)
 	}
 	if e.PreloadTorrentThreshold != 0.9 || e.UTPEnabled {
 		t.Errorf("unexpected defaults: %+v", e)
@@ -130,5 +130,51 @@ func TestClientURL(t *testing.T) {
 				t.Errorf("ClientURL = %v, want %s", e.ClientURL, tc.want)
 			}
 		})
+	}
+}
+
+func TestOtelEndpoint(t *testing.T) {
+	for _, tc := range []struct {
+		name, value string
+		ok          bool
+	}{
+		{"unset", "", true},
+		{"http", "http://lgtm:4318", true},
+		{"https", "https://collector.example.com", true},
+		{"no scheme", "lgtm:4318", false},
+		{"other scheme", "grpc://lgtm:4317", false},
+		{"not a URL", "://", false},
+	} {
+		m := map[string]string{"NCORE_USERNAME": "u", "NCORE_PASSWORD": "p"}
+		if tc.value != "" {
+			m["OTEL_EXPORTER_OTLP_ENDPOINT"] = tc.value
+		}
+		e, err := Load(lookupFrom(m))
+		if tc.ok != (err == nil) {
+			t.Errorf("%s: err = %v", tc.name, err)
+			continue
+		}
+		if err != nil && !strings.Contains(err.Error(), "OTEL_EXPORTER_OTLP_ENDPOINT") {
+			t.Errorf("%s: error does not name the variable: %v", tc.name, err)
+		}
+		if err == nil && e.OtelEndpoint != tc.value {
+			t.Errorf("%s: OtelEndpoint = %q", tc.name, e.OtelEndpoint)
+		}
+	}
+}
+
+func TestOtelSDKDisabled(t *testing.T) {
+	for value, want := range map[string]bool{"": false, "true": true, "TRUE": true, "True": true, "false": false, "1": false, "yes": false} {
+		m := map[string]string{"NCORE_USERNAME": "u", "NCORE_PASSWORD": "p"}
+		if value != "" {
+			m["OTEL_SDK_DISABLED"] = value
+		}
+		e, err := Load(lookupFrom(m))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if e.OtelDisabled != want {
+			t.Errorf("OTEL_SDK_DISABLED=%q: OtelDisabled = %v, want %v", value, e.OtelDisabled, want)
+		}
 	}
 }

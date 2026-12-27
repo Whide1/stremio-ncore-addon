@@ -20,6 +20,7 @@ import (
 
 	"github.com/Whide1/stremio-ncore-addon/server/internal/config"
 	"github.com/Whide1/stremio-ncore-addon/server/internal/httpx"
+	"github.com/Whide1/stremio-ncore-addon/server/internal/telemetry"
 	"github.com/Whide1/stremio-ncore-addon/server/internal/torbox"
 	"github.com/Whide1/stremio-ncore-addon/server/internal/torrentstore"
 )
@@ -85,7 +86,7 @@ func (s *Store) Ensure(ctx context.Context, infoHash, sourceID string) (*torbox.
 			defer func() {
 				if r := recover(); r != nil {
 					c.t, c.err = nil, fmt.Errorf("internal error: %v", r)
-					slog.Error("Getting torrent onto TorBox panicked", "info_hash", infoHash, "error", c.err)
+					slog.ErrorContext(ctx, "Getting torrent onto TorBox panicked", "info_hash", infoHash, "error", c.err)
 				}
 				s.mu.Lock()
 				delete(s.pending, infoHash)
@@ -94,7 +95,16 @@ func (s *Store) Ensure(ctx context.Context, infoHash, sourceID string) (*torbox.
 			}()
 			rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), ensureTimeout)
 			defer cancel()
+			// The span belongs to the trace of the call that started this run.
+			start := time.Now()
+			rctx, span := telemetry.Start(rctx, "torbox.ensure")
+			defer span.End() // also when resolve panics
+			span.Set(telemetry.Bool("uploaded", false))
 			c.t, c.err = s.resolve(rctx, infoHash, sourceID)
+			if c.err != nil {
+				span.Fail()
+			}
+			telemetry.Torbox(time.Since(start), "ensure")
 		}()
 	}
 	s.mu.Unlock()
@@ -130,11 +140,12 @@ func (s *Store) resolve(ctx context.Context, infoHash, sourceID string) (*torbox
 		if t != nil {
 			return t, nil
 		}
-		slog.Info(fmt.Sprintf("TorBox torrent %d for %s no longer exists, re-uploading", mapped, infoHash))
+		slog.InfoContext(ctx, fmt.Sprintf("TorBox torrent %d for %s no longer exists, re-uploading", mapped, infoHash))
 	case !errors.Is(err, sql.ErrNoRows):
 		return nil, fmt.Errorf("reading TorBox mapping of %s: %w", infoHash, err)
 	}
 
+	telemetry.SpanFrom(ctx).Set(telemetry.Bool("uploaded", true))
 	id, err := s.upload(ctx, key, infoHash, sourceID)
 	if err != nil {
 		return nil, err
@@ -165,9 +176,12 @@ func (s *Store) upload(ctx context.Context, key, infoHash, sourceID string) (int
 	if err != nil {
 		return 0, err
 	}
+	if !strings.EqualFold(details.InfoHash, infoHash) {
+		return 0, fmt.Errorf("nCore torrent %s has info hash %s, expected %s", sourceID, details.InfoHash, infoHash)
+	}
 	id, _, err := s.Torbox.CreateTorrent(ctx, key, file, details.Name)
 	if err == nil {
-		slog.Info(fmt.Sprintf("Added torrent \"%s\" to TorBox (%d)", details.Name, id))
+		slog.InfoContext(ctx, fmt.Sprintf("Added torrent \"%s\" to TorBox (%d)", details.Name, id))
 		return id, nil
 	}
 	if !duplicateDownload.MatchString(err.Error()) {
@@ -180,7 +194,7 @@ func (s *Store) upload(ctx context.Context, key, infoHash, sourceID string) (int
 	if existing == nil {
 		return 0, err
 	}
-	slog.Info(fmt.Sprintf("Torrent %s already exists on TorBox (%d)", infoHash, existing.ID))
+	slog.InfoContext(ctx, fmt.Sprintf("Torrent %s already exists on TorBox (%d)", infoHash, existing.ID))
 	return existing.ID, nil
 }
 

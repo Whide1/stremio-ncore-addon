@@ -34,5 +34,31 @@ services:
       - ${DOWNLOADS_HOST_DIR:-./downloads}:/addon/downloads
     restart: unless-stopped
 
+  # Optional: Grafana, Prometheus, Tempo and Loki in one container, to look at
+  # the server's traces, metrics and logs. Start it with
+  #   docker compose --profile observability up -d lgtm
+  # and set OTEL_EXPORTER_OTLP_ENDPOINT=http://lgtm:4318 in .env (see
+  # server/README.md, "Observability"). A plain `docker compose up` ignores it.
+  lgtm:
+    image: grafana/otel-lgtm:0.44.0
+    profiles: [observability]
+    environment:
+      # Metrics and logs are kept for 30 days, traces for the image's 14 days.
+      PROMETHEUS_EXTRA_ARGS: --storage.tsdb.retention.time=30d
+      LOKI_EXTRA_ARGS: -store.retention=30d -compactor.retention-enabled=true -compactor.delete-request-store=filesystem
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /otel-lgtm/grafana/conf/provisioning/dashboards/custom/addon.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+    ports:
+      - 127.0.0.1:3001:3000 # Grafana, this machine only
+      - 127.0.0.1:4318:4318 # OTLP/HTTP, for running the server with `go run`
+    volumes:
+      - lgtm-data:/data
+      - ./observability/dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/custom.yaml:ro
+      - ./observability/addon.json:/otel-lgtm/grafana/conf/provisioning/dashboards/custom/addon.json:ro
+    restart: unless-stopped
+
 volumes:
   addon-data:
+  lgtm-data:
