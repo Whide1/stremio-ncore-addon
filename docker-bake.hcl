@@ -4,6 +4,10 @@ variable "TAG" {
   default = "latest"
 }
 
+group "default" {
+  targets = ["server"]
+}
+
 target "server" {
   context    = "."
   dockerfile = "server/Dockerfile"
