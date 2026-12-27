@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Whide1/stremio-ncore-addon/server/internal/httpx"
+	"github.com/Whide1/stremio-ncore-addon/server/internal/telemetry"
 )
 
 const defaultTimeout = 10 * time.Second
@@ -76,6 +77,15 @@ func (c *Client) ValidateKey(ctx context.Context, key string) (bool, error) {
 	return false, unreachable(nil)
 }
 
+// endOp ends the span of a TorBox operation and records its duration.
+func endOp(span telemetry.Span, operation string, start time.Time, err error) {
+	if err != nil {
+		span.Fail()
+	}
+	span.End()
+	telemetry.Torbox(time.Since(start), operation)
+}
+
 const checkCachedChunkSize = 100
 
 // envelope is the JSON wrapper around every TorBox response.
@@ -132,11 +142,7 @@ func (c *Client) newRequest(ctx context.Context, method, path string, query url.
 	req, err := http.NewRequestWithContext(ctx, method, u, body)
 	if err != nil {
 		// Drop *url.Error so the message carries no URL.
-		var ue *url.Error
-		if errors.As(err, &ue) {
-			err = ue.Err
-		}
-		return nil, err
+		return nil, httpx.BareCause(err)
 	}
 	return req, nil
 }
@@ -145,11 +151,7 @@ func (c *Client) send(req *http.Request, hc *http.Client) (json.RawMessage, erro
 	resp, err := hc.Do(req)
 	if err != nil {
 		// Drop *url.Error so the message carries no URL (requestdl's holds the key).
-		var ue *url.Error
-		if errors.As(err, &ue) {
-			err = ue.Err
-		}
-		return nil, err
+		return nil, httpx.BareCause(err)
 	}
 	defer resp.Body.Close()
 	var env envelope
@@ -169,7 +171,10 @@ func (c *Client) send(req *http.Request, hc *http.Client) (json.RawMessage, erro
 
 // CheckCached returns the lowercased hashes TorBox has cached. Hashes are
 // sent in chunks of 100.
-func (c *Client) CheckCached(ctx context.Context, key string, hashes []string) (map[string]bool, error) {
+func (c *Client) CheckCached(ctx context.Context, key string, hashes []string) (_ map[string]bool, err error) {
+	start := time.Now()
+	ctx, span := telemetry.Start(ctx, "torbox.checkcached", telemetry.Int("hashes", len(hashes)))
+	defer func() { endOp(span, "checkcached", start, err) }()
 	cached := map[string]bool{}
 	for i := 0; i < len(hashes); i += checkCachedChunkSize {
 		chunk := hashes[i:min(i+checkCachedChunkSize, len(hashes))]
@@ -190,12 +195,16 @@ func (c *Client) CheckCached(ctx context.Context, key string, hashes []string) (
 			}
 		}
 	}
+	span.Set(telemetry.Int("cached", len(cached)))
 	return cached, nil
 }
 
 // FinishedHashes returns the lowercased hashes of the user's finished
 // TorBox downloads. A missing item list is an empty result.
-func (c *Client) FinishedHashes(ctx context.Context, key string) (map[string]bool, error) {
+func (c *Client) FinishedHashes(ctx context.Context, key string) (_ map[string]bool, err error) {
+	start := time.Now()
+	ctx, span := telemetry.Start(ctx, "torbox.mylist")
+	defer func() { endOp(span, "mylist", start, err) }()
 	finished := map[string]bool{}
 	data, err := c.get(ctx, key, "/v1/api/torrents/mylist", nil)
 	if err != nil {
@@ -400,8 +409,11 @@ func (c *Client) FindTorrentByHash(ctx context.Context, key, hash string) (*Torr
 // DownloadLink returns a CDN link for one file. The request URL carries the
 // key in the query string, so it never appears in errors or logs; TorBox
 // authenticates this endpoint by that token alone.
-func (c *Client) DownloadLink(ctx context.Context, key string, torrentID, fileID int64, userIP string) (string, error) {
+func (c *Client) DownloadLink(ctx context.Context, key string, torrentID, fileID int64, userIP string) (_ string, err error) {
 	const action = "create a download link"
+	start := time.Now()
+	ctx, span := telemetry.Start(ctx, "torbox.link")
+	defer func() { endOp(span, "link", start, err) }()
 	q := url.Values{
 		"token":      {key},
 		"torrent_id": {strconv.FormatInt(torrentID, 10)},

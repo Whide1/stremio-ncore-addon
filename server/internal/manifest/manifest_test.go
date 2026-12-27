@@ -1,8 +1,10 @@
 package manifest
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -52,7 +54,7 @@ func TestGenericManifestWithoutConfig(t *testing.T) {
 func TestGenericManifest(t *testing.T) {
 	w := get(rig(t, true), "/manifest.json")
 	want := `{"id":"detarkende/stremio-ncore-addon","behaviorHints":{"adult":false,"configurable":true,"configurationRequired":true},` +
-		`"baseUrl":"` + fixtureLocal + `","version":"0.9.0","name":"nCore",` +
+		`"baseUrl":"` + fixtureLocal + `","version":"` + Version + `","name":"nCore",` +
 		`"description":"Provides streams from a personal nCore account.","catalogs":[],"resources":["stream"],` +
 		`"types":["movie","series"],"idPrefixes":["tt"],"logo":"` + fixtureLocal + `/stremio-ncore-addon-logo-rounded.png"}`
 	if w.Code != 200 || strings.TrimSpace(w.Body.String()) != want {
@@ -66,11 +68,29 @@ func TestGenericManifest(t *testing.T) {
 func TestAuthenticatedManifest(t *testing.T) {
 	w := get(rig(t, true), "/api/auth/"+aliceAPIToken+"/manifest.json")
 	want := `{"id":"detarkende/stremio-ncore-addon","behaviorHints":{"adult":false,"configurable":false,"configurationRequired":false},` +
-		`"baseUrl":"` + fixtureLocal + `","version":"0.9.0","name":"nCore",` +
+		`"baseUrl":"` + fixtureLocal + `","version":"` + Version + `","name":"nCore",` +
 		`"description":"Provides streams from a personal nCore account.\nLogged in as alice.","catalogs":[],"resources":["stream"],` +
 		`"types":["movie","series"],"idPrefixes":["tt"],"logo":"` + fixtureLocal + `/stremio-ncore-addon-logo-rounded.png"}`
 	if w.Code != 200 || strings.TrimSpace(w.Body.String()) != want {
 		t.Fatalf("got %d %s\nwant %s", w.Code, w.Body, want)
+	}
+}
+
+// Version must follow the release version in client/package.json. Go does not
+// track that file for test caching: use -count=1 after changing only the file.
+func TestVersionMatchesClientPackage(t *testing.T) {
+	b, err := os.ReadFile("../../../client/package.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pkg struct {
+		Version string `json:"version"`
+	}
+	if err := json.Unmarshal(b, &pkg); err != nil {
+		t.Fatal(err)
+	}
+	if Version != pkg.Version {
+		t.Fatalf("Version = %q, client/package.json version = %q: bump both together", Version, pkg.Version)
 	}
 }
 

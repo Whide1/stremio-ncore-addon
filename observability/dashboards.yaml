@@ -1,0 +1,10 @@
+# Tells Grafana in the lgtm container (compose.yaml) to load the dashboards in
+# the custom folder, where addon.json is mounted.
+apiVersion: 1
+
+providers:
+  - name: "stremio-ncore-addon"
+    type: file
+    options:
+      path: /otel-lgtm/grafana/conf/provisioning/dashboards/custom
+      foldersFromFilesStructure: false

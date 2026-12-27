@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -19,6 +20,7 @@ import (
 	"github.com/Whide1/stremio-ncore-addon/server/internal/config"
 	"github.com/Whide1/stremio-ncore-addon/server/internal/httpx"
 	"github.com/Whide1/stremio-ncore-addon/server/internal/media"
+	"github.com/Whide1/stremio-ncore-addon/server/internal/telemetry"
 	"github.com/Whide1/stremio-ncore-addon/server/internal/torbox"
 	"github.com/Whide1/stremio-ncore-addon/server/internal/torrentengine"
 )
@@ -157,17 +159,28 @@ func (p *player) get(w http.ResponseWriter, r *http.Request) error {
 	if c := config.From(ctx); c != nil && c.DownloadTarget == config.TargetTorbox {
 		return p.getTorbox(ctx, w, r, q)
 	}
-	tor, err := p.deps.Torrents.GetOrAdd(ctx, auth.UserFrom(ctx).ID, q.imdbID, q.typ, q.sourceID, q.infoHash)
-	if err != nil {
-		return err
-	}
+	// The span ends once the torrent and file are ready, not when streaming
+	// does, which can take hours.
+	openStart := time.Now()
+	octx, span := telemetry.Start(ctx, "local.open")
+	tor, err := p.deps.Torrents.GetOrAdd(octx, auth.UserFrom(ctx).ID, q.imdbID, q.typ, q.sourceID, q.infoHash)
 	var file torrentengine.File
 	found := false
-	for _, f := range tor.Files() {
-		if f.Path() == q.filePath {
-			file, found = f, true
-			break
+	if err == nil {
+		for _, f := range tor.Files() {
+			if f.Path() == q.filePath {
+				file, found = f, true
+				break
+			}
 		}
+	}
+	if err != nil || !found {
+		span.Fail()
+	}
+	span.End()
+	telemetry.Play(time.Since(openStart), "local")
+	if err != nil {
+		return err
 	}
 	if !found {
 		return fileNotFound(q.infoHash, tor.Name(), q.filePath)

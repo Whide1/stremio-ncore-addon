@@ -107,7 +107,7 @@ func TestOrder(t *testing.T) {
 	en1080 := tor("hd", "B.1080p", 1)
 	hu1080 := tor("hd_hun", "C.1080p", 1)
 	en720 := tor("hd", "D.720p", 1)
-	got := Order([]*ncore.Torrent{en720, hu720, en1080, hu1080}, user.LanguageHU, []user.Resolution{user.R1080P}, media.Movie, "", "")
+	got := Order([]*ncore.Torrent{en720, hu720, en1080, hu1080}, user.LanguageHU, []user.Resolution{user.R1080P}, media.Movie, "", "", nil)
 	want := []*ncore.Torrent{hu1080, hu720, en1080, en720}
 	for i := range want {
 		if got[i] != want[i] {
@@ -116,12 +116,51 @@ func TestOrder(t *testing.T) {
 	}
 }
 
+func TestOrderAvailability(t *testing.T) {
+	mk := func(cat ncore.Category, name, hash string) *ncore.Torrent {
+		tr := tor(cat, name, 1)
+		tr.InfoHash = hash
+		return tr
+	}
+	res := []user.Resolution{user.R1080P}
+	avail := map[string]bool{"aa": true, "bb": true}
+
+	// Equal score: the cached one (hash compared lowercased) goes first.
+	a := mk("hd", "A.1080p", "AA")
+	b := mk("hd", "B.1080p", "cc")
+	got := Order([]*ncore.Torrent{b, a}, user.LanguageHU, res, media.Movie, "", "", avail)
+	if got[0] != a || got[1] != b {
+		t.Fatalf("tie: got %s %s", got[0].Name, got[1].Name)
+	}
+
+	// A cached resolution match (2) must not tie with an uncached language match (3).
+	cachedRes := mk("hd", "C.1080p", "bb")
+	uncachedLang := mk("hd_hun", "D.720p", "dd")
+	got = Order([]*ncore.Torrent{cachedRes, uncachedLang}, user.LanguageHU, res, media.Movie, "", "", avail)
+	if got[0] != uncachedLang {
+		t.Fatalf("availability beat a preference: got %s first", got[0].Name)
+	}
+
+	// A cached torrent with a worse score stays below.
+	best := mk("hd_hun", "E.1080p", "ee")
+	got = Order([]*ncore.Torrent{cachedRes, best}, user.LanguageHU, res, media.Movie, "", "", avail)
+	if got[0] != best {
+		t.Fatalf("got %s first", got[0].Name)
+	}
+
+	// No availability map: the input order is kept among equals.
+	got = Order([]*ncore.Torrent{b, a}, user.LanguageHU, res, media.Movie, "", "", nil)
+	if got[0] != b || got[1] != a {
+		t.Fatalf("nil map: got %s %s", got[0].Name, got[1].Name)
+	}
+}
+
 func TestOrderIsStable(t *testing.T) {
 	var in []*ncore.Torrent
 	for _, n := range []string{"a", "b", "c", "d", "e"} {
 		in = append(in, tor("hd", n+".1080p", 1))
 	}
-	got := Order(in, user.LanguageHU, nil, media.Movie, "", "")
+	got := Order(in, user.LanguageHU, nil, media.Movie, "", "", nil)
 	for i := range in {
 		if got[i] != in[i] {
 			t.Fatalf("order changed at %d", i)
@@ -208,5 +247,60 @@ func TestCinemeta(t *testing.T) {
 		if _, err := cinemeta(t, c.status, c.body).Name(context.Background(), media.Series, "tt1234567"); err == nil {
 			t.Errorf("%d %s: want error", c.status, c.body)
 		}
+	}
+}
+
+func TestBingeGroup(t *testing.T) {
+	file := func(name string) torrentfile.File {
+		return torrentfile.File{Name: name, Path: "pack/" + name, Length: 1}
+	}
+	ep := func(id string, cat ncore.Category, name string, extra ...torrentfile.File) *ncore.Torrent {
+		return &ncore.Torrent{SourceID: id, Category: cat, Files: append([]torrentfile.File{file(name)}, extra...)}
+	}
+	group := func(tr *ncore.Torrent, i int) string { return bingeGroup(tr, tr.Files[i], media.Series) }
+
+	a := ep("1", "hd_hun", "Show.S01E01.1080p.mkv")
+	b := ep("2", "hd_hun", "Show.S01E02.1080p.mkv")
+	if got := group(a, 0); got != "stremio-ncore-addon/ncore/hu/1080p" || got != group(b, 0) {
+		t.Errorf("single episodes: %q %q", got, group(b, 0))
+	}
+	if group(a, 0) == group(ep("3", "hd", "Show.S01E01.1080p.mkv"), 0) {
+		t.Error("language ignored")
+	}
+	if group(a, 0) == group(ep("4", "hd_hun", "Show.S01E01.720p.mkv"), 0) {
+		t.Error("resolution ignored")
+	}
+
+	// Episodes of one pack match, including the last one; the pack differs from a single episode.
+	pack := &ncore.Torrent{SourceID: "5", Category: "hdser_hun",
+		Files: []torrentfile.File{file("Show.S01E01.1080p.mkv"), file("Show.S01E02.1080p.mkv"), file("Show.S01E03.1080p.mkv")}}
+	if group(pack, 0) != "stremio-ncore-addon/ncore/5" || group(pack, 0) != group(pack, 2) {
+		t.Errorf("pack: %q %q", group(pack, 0), group(pack, 2))
+	}
+	if group(pack, 0) == group(a, 0) {
+		t.Error("pack equals single episode")
+	}
+
+	// A sample file and non-video files do not make a pack.
+	withSample := ep("6", "hd_hun", "Show.S01E01.1080p.mkv", file("Sample/sample.mkv"), file("show.nfo"))
+	if group(withSample, 0) != group(a, 0) {
+		t.Errorf("sample made a pack: %q", group(withSample, 0))
+	}
+
+	// These never share a group: auto-play could start the wrong video.
+	spec := ep("7", "hd_hun", "Show.S01E01.1080p.mkv")
+	spec.IsSpeculated = true
+	for _, tr := range []*ncore.Torrent{
+		spec,
+		ep("8", "hd_hun", "Show.S01.COMPLETE.1080p.mkv"),
+		ep("9", "hd_hun", "Show.S01E02E03.1080p.mkv"),
+	} {
+		if got := group(tr, 0); got != "stremio-ncore-addon/ncore/"+tr.SourceID {
+			t.Errorf("%s (speculated %v): %q", tr.Files[0].Name, tr.IsSpeculated, got)
+		}
+	}
+	movie := ep("10", "hd_hun", "The.Movie.2026.1080p.mkv")
+	if got := bingeGroup(movie, movie.Files[0], media.Movie); got != "stremio-ncore-addon/ncore/10" {
+		t.Errorf("movie: %q", got)
 	}
 }

@@ -76,6 +76,7 @@ Port phases go up as GitHub stacked PRs, made with the `gh-stack` extension, on 
 ## Safety rules specific to this project
 
 - Never log or return the nCore password or cookies, torrent passkeys, user API tokens or the TorBox API key.
+- Telemetry (`internal/telemetry`) stays opt-in and private: never call `otel.SetTracerProvider`, `SetMeterProvider`, `SetTextMapPropagator` or `global.SetLoggerProvider` (`anacrolix/torrent` would export through them), and never use `otelhttp` or any automatic HTTP instrumentation. Span and metric attributes are only counts, durations, booleans, status codes, the media type, the target and the nCore torrent ID, never a URL, token, cookie, key, username, IP address, search text or torrent name. Do not use `RecordError` or `err.Error()` in a span status. `observability_test.go` checks this.
 - Don't trigger real nCore downloads or tracker announces without the owner's explicit consent. They affect hit-and-run status on a private-tracker account.
 - Don't spoof another torrent client's identity (peer ID or user agent) without the owner's decision.
 - Don't change the owner's TorBox account settings.

@@ -42,7 +42,7 @@ func NewNcoreSource(c *ncore.Client) NcoreSource { return ncoreSource{c} }
 type ncoreSource struct{ *ncore.Client }
 
 func (n ncoreSource) Download(ctx context.Context, url string) ([]byte, *torrentfile.Details, error) {
-	return n.Torrents.Download(ctx, url)
+	return n.DownloadTorrent(ctx, url)
 }
 
 // Store manages the local torrents.

@@ -14,6 +14,7 @@ import (
 
 	"github.com/Whide1/stremio-ncore-addon/server/internal/fetch"
 	"github.com/Whide1/stremio-ncore-addon/server/internal/httpx"
+	"github.com/Whide1/stremio-ncore-addon/server/internal/telemetry"
 )
 
 // Request deadlines. The TS server sets 5 s on the details page and the
@@ -45,6 +46,10 @@ type Client struct {
 	DetailPages *http.Client
 	Torrents    *fetch.TorrentFetcher
 	Now         func() time.Time
+
+	// details keeps parsed torrent details on disk; nil turns it off (see
+	// UseDetailsDir).
+	details *detailsStore
 
 	// login holds one token; whoever holds it may read or refresh the
 	// cookie cache. A channel instead of a mutex lets waiters give up when
@@ -113,17 +118,24 @@ func (c *Client) Cookies(ctx context.Context) (string, error) {
 	if c.cookies != "" && c.cookiesExpire.After(c.Now().Add(time.Second)) {
 		return c.cookies, nil
 	}
-	cookies, expires, err := c.doLogin(ctx)
+	loginStart := time.Now()
+	lctx, span := telemetry.Start(ctx, "ncore.login")
+	cookies, expires, err := c.doLogin(lctx)
+	if err != nil {
+		span.Fail()
+	}
+	span.End()
+	telemetry.Ncore(time.Since(loginStart), "login")
 	if err != nil {
 		return "", httpx.Internal(loginFailed, err)
 	}
 	c.cookies, c.cookiesExpire = cookies, expires
-	slog.Debug("successfully fetched nCore cookies")
+	slog.DebugContext(ctx, "successfully fetched nCore cookies")
 	return cookies, nil
 }
 
 func (c *Client) doLogin(ctx context.Context) (string, time.Time, error) {
-	slog.Debug("fetching nCore cookies")
+	slog.DebugContext(ctx, "fetching nCore cookies")
 	var body bytes.Buffer
 	mw := multipart.NewWriter(&body)
 	for _, kv := range [][2]string{

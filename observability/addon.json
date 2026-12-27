@@ -1,0 +1,789 @@
+{
+  "uid": "stremio-ncore-addon",
+  "title": "stremio-ncore-addon",
+  "tags": [
+    "stremio-ncore-addon"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "refresh": "30s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Stream lists",
+      "description": "How many stream lists were answered in the chosen period.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "expr": "sum(count_over_time({service_name=\"stremio-ncore-addon\"} |= `Stream list` | total_ms != `` [$__range]))",
+          "queryType": "instant",
+          "instant": true,
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "none yet"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Typical stream list",
+      "description": "Median time to answer a stream list.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "expr": "quantile_over_time(0.5, {service_name=\"stremio-ncore-addon\"} |= `Stream list` | unwrap total_ms | __error__=\"\" [$__range]) by (service_name)",
+          "queryType": "instant",
+          "instant": true,
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "noValue": "none yet"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Slowest stream list",
+      "description": "The slowest one in the chosen period.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "expr": "max_over_time({service_name=\"stremio-ncore-addon\"} |= `Stream list` | unwrap total_ms | __error__=\"\" [$__range]) by (service_name)",
+          "queryType": "instant",
+          "instant": true,
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "noValue": "none yet"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Slowest TorBox link",
+      "description": "The slowest request for a TorBox download link in the chosen period.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "expr": "max_over_time({service_name=\"stremio-ncore-addon\"} |= `TorBox playback` | unwrap link_ms | __error__=\"\" [$__range]) by (service_name)",
+          "queryType": "instant",
+          "instant": true,
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "noValue": "none yet"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Stream list time",
+      "description": "Time to answer a stream list, split into nCore (search and .torrent files, Cinemeta included) and TorBox. Average of the lists in each bar.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "avg_over_time({service_name=\"stremio-ncore-addon\"} |= `Stream list` | unwrap ncore_ms | __error__=\"\" [$__interval]) by (service_name)",
+          "queryType": "range",
+          "legendFormat": "nCore",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "refId": "A"
+        },
+        {
+          "expr": "avg_over_time({service_name=\"stremio-ncore-addon\"} |= `Stream list` | unwrap torbox_ms | __error__=\"\" [$__interval]) by (service_name)",
+          "queryType": "range",
+          "legendFormat": "TorBox",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "custom": {
+            "drawStyle": "bars",
+            "barAlignment": 0,
+            "barMaxWidth": 24,
+            "lineWidth": 0,
+            "fillOpacity": 100,
+            "showPoints": "never",
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "axisSoftMin": 0
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "nCore"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "TorBox"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "interval": "1m",
+      "maxDataPoints": 120
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "nCore search time by step",
+      "description": "Login, search pages and .torrent downloads. Average of the searches in each bar.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "avg_over_time({service_name=\"stremio-ncore-addon\"} |= `nCore search` | unwrap login_ms | __error__=\"\" [$__interval]) by (service_name)",
+          "queryType": "range",
+          "legendFormat": "Login",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "refId": "A"
+        },
+        {
+          "expr": "avg_over_time({service_name=\"stremio-ncore-addon\"} |= `nCore search` | unwrap pages_ms | __error__=\"\" [$__interval]) by (service_name)",
+          "queryType": "range",
+          "legendFormat": "Search pages",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "refId": "B"
+        },
+        {
+          "expr": "avg_over_time({service_name=\"stremio-ncore-addon\"} |= `nCore search` | unwrap torrents_ms | __error__=\"\" [$__interval]) by (service_name)",
+          "queryType": "range",
+          "legendFormat": ".torrent files",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "refId": "C"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "custom": {
+            "drawStyle": "bars",
+            "barAlignment": 0,
+            "barMaxWidth": 24,
+            "lineWidth": 0,
+            "fillOpacity": 100,
+            "showPoints": "never",
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "axisSoftMin": 0
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Login"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Search pages"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": ".torrent files"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#00a888"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "interval": "1m",
+      "maxDataPoints": 120
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Torrents per source",
+      "description": "Where the details of the search results came from: kept on disk, downloaded now, skipped because they name another episode, or failed.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "sum(sum_over_time({service_name=\"stremio-ncore-addon\"} |= `nCore search` | unwrap from_disk | __error__=\"\" [$__interval]))",
+          "queryType": "range",
+          "legendFormat": "From disk",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "refId": "A"
+        },
+        {
+          "expr": "sum(sum_over_time({service_name=\"stremio-ncore-addon\"} |= `nCore search` | unwrap downloaded | __error__=\"\" [$__interval]))",
+          "queryType": "range",
+          "legendFormat": "Downloaded",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "refId": "B"
+        },
+        {
+          "expr": "sum(sum_over_time({service_name=\"stremio-ncore-addon\"} |= `nCore search` | unwrap skipped | __error__=\"\" [$__interval]))",
+          "queryType": "range",
+          "legendFormat": "Skipped",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "refId": "C"
+        },
+        {
+          "expr": "sum(sum_over_time({service_name=\"stremio-ncore-addon\"} |= `nCore search` | unwrap failed | __error__=\"\" [$__interval]))",
+          "queryType": "range",
+          "legendFormat": "Failed",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "refId": "D"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "drawStyle": "bars",
+            "barAlignment": 0,
+            "barMaxWidth": 24,
+            "lineWidth": 0,
+            "fillOpacity": 100,
+            "showPoints": "never",
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "axisSoftMin": 0
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "From disk"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Downloaded"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Skipped"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#00a888"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Failed"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#d28e05"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "sum"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "interval": "1m",
+      "maxDataPoints": 120
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "TorBox play time by step",
+      "description": "Finding the torrent on TorBox and getting its download link. Average of the play requests in each bar. Local playback is in the traces below.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 12,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "avg_over_time({service_name=\"stremio-ncore-addon\"} |= `TorBox playback` | unwrap ensure_ms | __error__=\"\" [$__interval]) by (service_name)",
+          "queryType": "range",
+          "legendFormat": "Find torrent",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "refId": "A"
+        },
+        {
+          "expr": "avg_over_time({service_name=\"stremio-ncore-addon\"} |= `TorBox playback` | unwrap link_ms | __error__=\"\" [$__interval]) by (service_name)",
+          "queryType": "range",
+          "legendFormat": "Get link",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "custom": {
+            "drawStyle": "bars",
+            "barAlignment": 0,
+            "barMaxWidth": 24,
+            "lineWidth": 0,
+            "fillOpacity": 100,
+            "showPoints": "never",
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "axisSoftMin": 0
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Find torrent"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Get link"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "interval": "1m",
+      "maxDataPoints": 120
+    },
+    {
+      "id": 9,
+      "type": "table",
+      "title": "Stream lists and plays, slowest first",
+      "description": "Click a trace ID to see every step of that request.",
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "queryType": "traceql",
+          "query": "{ resource.service.name = \"stremio-ncore-addon\" && (name = \"stream.list\" || name = \"torbox.play\" || name = \"local.open\") }",
+          "limit": 50,
+          "tableType": "traces",
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true
+      },
+      "transformations": [
+        {
+          "id": "sortBy",
+          "options": {
+            "fields": {},
+            "sort": [
+              {
+                "field": "Duration",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "logs",
+      "title": "Warnings and errors",
+      "description": "Open a line for its details and trace.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 29,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "expr": "{service_name=\"stremio-ncore-addon\"} | detected_level=~\"warn|error|fatal\"",
+          "queryType": "range",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true
+      }
+    }
+  ],
+  "templating": {
+    "list": []
+  },
+  "annotations": {
+    "list": []
+  }
+}

@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
+	"strings"
 )
 
 // maxBodyBytes caps the size of a JSON request body read by DecodeJSON.
@@ -98,4 +100,19 @@ func DecodeJSON(r *http.Request, dst any) error {
 		}
 	}
 	return nil
+}
+
+// BareCause returns the error under a *url.Error, so the message carries no
+// URL (it can hold a key or passkey). For a redirect with an unparsable
+// Location, the cause quotes that header, which can echo the query too, so it
+// becomes a fixed text.
+func BareCause(err error) error {
+	var ue *url.Error
+	if !errors.As(err, &ue) {
+		return err
+	}
+	if strings.HasPrefix(ue.Err.Error(), "failed to parse Location header") {
+		return errors.New("redirect with an invalid Location header")
+	}
+	return ue.Err
 }

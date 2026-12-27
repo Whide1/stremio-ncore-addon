@@ -101,6 +101,22 @@ func (t *Torrent) DisplayResolution(r videoname.Resolution) string {
 	return t.label() + " (" + string(r) + ")"
 }
 
+// playable reports whether path is a supported media file that is not a sample.
+func playable(path string) bool {
+	return media.IsSupported(path) && !strings.Contains(strings.ToLower(path), "sample")
+}
+
+// IsPack reports whether the torrent has more than one playable file.
+func (t *Torrent) IsPack() bool {
+	n := 0
+	for _, f := range t.Files {
+		if playable(f.Path) {
+			n++
+		}
+	}
+	return n > 1
+}
+
 // SearchedFile returns the index of the file to play. Movies, and series
 // requests without season or episode, get the largest file (first on ties).
 func (t *Torrent) SearchedFile(typ media.Type, season, episode string) (int, bool) {
@@ -122,7 +138,7 @@ func (t *Torrent) SearchedFile(typ media.Type, season, episode string) (int, boo
 		return 0, false
 	}
 	for i, f := range t.Files {
-		if !media.IsSupported(f.Path) || strings.Contains(strings.ToLower(f.Path), "sample") {
+		if !playable(f.Path) {
 			continue
 		}
 		p := videoname.ParseSeason(f.Name)

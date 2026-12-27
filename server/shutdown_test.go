@@ -279,6 +279,38 @@ func TestShutdownClosesEngineWhenSchedulerHangs(t *testing.T) {
 	}
 }
 
+// The telemetry flush is the last step. One that hangs ends with the budget,
+// and a collector that is down does not make the shutdown fail.
+func TestShutdownFlushesTelemetryLastAndGivesUpWhenItHangs(t *testing.T) {
+	rec := &recorder{}
+	l := testLifecycle(rec)
+	l.flushTelemetry = func() error { rec.add("flush telemetry"); return nil }
+	if err := l.shutdown(time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if got := rec.list(); got[len(got)-1] != "flush telemetry" || got[len(got)-2] != "close db" {
+		t.Errorf("steps = %v", got)
+	}
+
+	hang := make(chan struct{})
+	t.Cleanup(func() { close(hang) })
+	l = testLifecycle(&recorder{})
+	l.flushTelemetry = func() error { <-hang; return nil }
+	start := time.Now()
+	if err := l.shutdown(400 * time.Millisecond); err != nil {
+		t.Errorf("a hanging flush failed the shutdown: %v", err)
+	}
+	if d := time.Since(start); d > 700*time.Millisecond {
+		t.Errorf("shutdown took %v", d)
+	}
+
+	l = testLifecycle(&recorder{})
+	l.flushTelemetry = func() error { return errors.New("connection refused") }
+	if err := l.shutdown(time.Second); err != nil {
+		t.Errorf("a failed flush failed the shutdown: %v", err)
+	}
+}
+
 func TestShutdownBudgetFitsDockerStop(t *testing.T) {
 	// docker stop sends SIGKILL after 10 s by default.
 	if shutdownTimeout > 8*time.Second {

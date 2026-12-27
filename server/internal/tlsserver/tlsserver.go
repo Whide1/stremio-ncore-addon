@@ -16,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Whide1/stremio-ncore-addon/server/internal/httpx"
 )
 
 // cacheFor is how long fetched keys are reused, counted from the fetch start.
@@ -111,10 +113,7 @@ func (c *Certs) fetch(ctx context.Context) (*tls.Certificate, error) {
 	resp, err := c.client().Do(req)
 	if err != nil {
 		// *url.Error carries the full URL; log only the cause.
-		var ue *url.Error
-		if errors.As(err, &ue) {
-			err = ue.Err
-		}
+		err = httpx.BareCause(err)
 		slog.Error("Failed to fetch local IP keys: "+err.Error(), "host", host)
 		return nil, err
 	}

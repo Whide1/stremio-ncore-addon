@@ -13,6 +13,10 @@ import (
 	"github.com/Whide1/stremio-ncore-addon/server/internal/user"
 )
 
+// Version is the addon version. Keep it equal to the version in
+// client/package.json; a test checks it.
+const Version = "0.10.0"
+
 type behaviorHints struct {
 	Adult                 bool `json:"adult"`
 	Configurable          bool `json:"configurable"`
@@ -44,7 +48,7 @@ func New(addonURL string, u *user.User) Manifest {
 		ID:            "detarkende/stremio-ncore-addon",
 		BehaviorHints: behaviorHints{Configurable: u == nil, ConfigurationRequired: u == nil},
 		BaseURL:       addonURL,
-		Version:       "0.9.0",
+		Version:       Version,
 		Name:          "nCore",
 		Description:   desc,
 		Catalogs:      []string{},
