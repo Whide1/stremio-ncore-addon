@@ -130,6 +130,7 @@ type tor struct {
 	noID     bool          // the row has no TorBox id: TorBox started a queued torrent
 	// createdAt and cachedAt are TorBox's own times of the torrent.
 	createdAt, cachedAt any
+	eta                 any // TorBox's eta in seconds
 }
 
 func (c cenv) add(t *testing.T, s tor) {
@@ -174,7 +175,7 @@ func (c cenv) add(t *testing.T, s tor) {
 		})
 	} else {
 		c.tb.put(apiTorrent{ID: id, Hash: strings.ToUpper(hash), Name: name, DownloadFinished: !s.running, Active: !s.passive,
-			Progress: 1, DownloadState: "uploading", CreatedAt: s.createdAt, CachedAt: s.cachedAt})
+			Progress: 1, DownloadState: "uploading", CreatedAt: s.createdAt, CachedAt: s.cachedAt, Eta: s.eta})
 	}
 	if s.viewed > 0 {
 		c.view(t, s.n, s.viewed)
@@ -881,7 +882,9 @@ func TestCleanupLogsNameAndRuleNeverTheKey(t *testing.T) {
 // --- starting queued torrents ------------------------------------------------
 
 func (c cenv) cleanup() *Cleanup {
-	return newCleanup(c.store)
+	cl := newCleanup(c.store)
+	cl.slotWait = 0
+	return cl
 }
 
 // click is a play request that finds torrent n queued, and the run it causes.
@@ -929,6 +932,7 @@ func TestClickedEntryIsStartedByALaterRun(t *testing.T) {
 	c.add(t, tor{n: 1, viewed: 40 * time.Hour})
 	c.add(t, tor{n: 2, queued: true, added: time.Hour, viewed: time.Minute})
 	c.add(t, tor{n: 3, queued: true, added: time.Hour, viewed: time.Minute}) // nobody clicked it since the start
+	c.spendPause(t, 2)
 	c.owes(1)
 	cl := c.cleanup()
 	c.click(cl, 2)
@@ -960,7 +964,9 @@ func TestRefusedStartIsLoggedAndTriedAgain(t *testing.T) {
 	c.tb.set(func(f *fakeTorbox) { f.controlErr = map[string]string{"queue-start": "ACTIVE_LIMIT"} })
 	cl := c.cleanup()
 	c.click(cl, 2)
-	c.expectControls(t, delCtl(1), "queue-start:902")
+	// The freed slot may only be late, so the start is tried three times.
+	refused := []string{delCtl(1), "queue-start:902", "queue-start:902", "queue-start:902"}
+	c.expectControls(t, refused...)
 	if c.queueLen() != 1 {
 		t.Fatal("the entry left the queue")
 	}
@@ -974,7 +980,7 @@ func TestRefusedStartIsLoggedAndTriedAgain(t *testing.T) {
 	c.tb.set(func(f *fakeTorbox) { f.controlErr = nil })
 	c.clk.advance(time.Minute)
 	c.click(cl, 2)
-	c.expectControls(t, delCtl(1), "queue-start:902", "queue-start:902")
+	c.expectControls(t, append(refused, "queue-start:902")...)
 	if c.queueLen() != 0 {
 		t.Fatal("still queued")
 	}
@@ -1029,6 +1035,7 @@ func TestClickedEntryStartsBeforeTheCleanupWhenASlotIsFree(t *testing.T) {
 	c.add(t, tor{n: 1, viewed: 40 * time.Hour})
 	c.add(t, tor{n: 5, viewed: time.Minute})
 	c.add(t, tor{n: 2, queued: true, added: time.Hour, viewed: time.Minute})
+	c.spendPause(t, 2)
 	c.owes(1)
 	cl := c.cleanup()
 	c.click(cl, 2) // refused
@@ -1055,6 +1062,7 @@ func TestEntryIsStartedOncePerRun(t *testing.T) {
 			c.setSlots(1)
 			c.add(t, tor{n: 1, viewed: 40 * time.Hour})
 			c.add(t, tor{n: 2, queued: true, added: time.Hour, viewed: time.Minute})
+			c.spendPause(t, 2)
 			c.owes(1)
 			cl := c.cleanup()
 			c.click(cl, 2) // refused: the slot is taken
@@ -1081,9 +1089,9 @@ func TestEntryIsStartedOncePerRun(t *testing.T) {
 }
 
 // The count of active torrents can be wrong about the slots (they may be taken
-// by other downloads). The refused entry is asked for again only when the
-// cleanup freed a slot.
-func TestRefusedEarlyStartIsRepeatedOnlyAfterAFreedSlot(t *testing.T) {
+// by other downloads). The refused entry is asked for once more after the
+// cleanup: a slot may have come free since.
+func TestRefusedEarlyStartIsRepeatedAfterTheCleanup(t *testing.T) {
 	for name, frees := range map[string]bool{"slot freed": true, "none freed": false} {
 		t.Run(name, func(t *testing.T) {
 			c := newCleanupEnv(t)
@@ -1091,6 +1099,7 @@ func TestRefusedEarlyStartIsRepeatedOnlyAfterAFreedSlot(t *testing.T) {
 			c.add(t, tor{n: 1, viewed: 40 * time.Hour})
 			c.add(t, tor{n: 5, viewed: time.Minute})
 			c.add(t, tor{n: 2, queued: true, added: time.Hour, viewed: time.Minute})
+			c.spendPause(t, 2)
 			c.owes(1)
 			cl := c.cleanup()
 			c.click(cl, 2)
@@ -1101,8 +1110,9 @@ func TestRefusedEarlyStartIsRepeatedOnlyAfterAFreedSlot(t *testing.T) {
 			want = append(want, "queue-start:902") // early, refused
 			if frees {
 				c.done(1)
-				want = append(want, delCtl(1), "queue-start:902")
+				want = append(want, delCtl(1))
 			}
+			want = append(want, "queue-start:902")
 			c.clk.advance(time.Minute)
 			c.click(cl, 2)
 			c.expectControls(t, want...)

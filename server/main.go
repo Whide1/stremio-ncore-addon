@@ -133,8 +133,9 @@ func run() error {
 	// Shares the store's nCore source: one nCore client per process. The
 	// cleanup reads nCore's hit'n'run page through the same client.
 	tbStore := &torboxstore.Store{DB: database, Torbox: torboxClient, Config: configStore, Ncore: store.Ncore, Hitnrun: ncoreClient}
-	// Runs at startup, hourly and when a play finds its torrent queued; it
-	// stops, and is waited for, before the database closes.
+	// Runs at startup, hourly and when a play finds its torrent queued, and
+	// resumes torrents it paused to make room; it stops, and is waited for,
+	// before the database closes.
 	cleanup := tbStore.StartCleanup(context.Background())
 	// Works on after a canceled play; waited for like the cleanup.
 	finisher := playback.NewFinisher()

@@ -742,9 +742,12 @@ components:
           type: string
           enum: [local, torbox]
         state:
-          description: TorBox mode only. Where the torrent is on TorBox.
+          description: >
+            TorBox mode only. Where the torrent is on TorBox. `paused` means the
+            addon stopped its seeding to make room for a download, and resumes it
+            when a slot is free.
           type: string
-          enum: [downloading, queued, seeding, finished, failed]
+          enum: [downloading, queued, seeding, paused, finished, failed]
         lastVideoId:
           description: >
             TorBox mode only. The IMDb id last played, with :season:episode for

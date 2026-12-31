@@ -56,7 +56,7 @@ func seedDrizzle(t *testing.T, d *sql.DB, names []string) {
 }
 
 // latestVersion is the newest goose migration.
-const latestVersion = 2
+const latestVersion = 3
 
 // migrateTo applies the goose migrations up to version v on a fresh in-memory
 // database.
@@ -368,6 +368,50 @@ func TestTorboxCleanupMigrationKeepsExistingRows(t *testing.T) {
 	}
 	if film != 12 || series != 14 || queue != 24 || stop != 1 {
 		t.Fatalf("settings = %d %d %d %d", film, series, queue, stop)
+	}
+}
+
+func TestSeedPauseMigration(t *testing.T) {
+	d := migrateTo(t, 2)
+	if _, err := d.Exec(`INSERT INTO torbox_torrents (info_hash, torbox_id, created_at, seed_done_at, added_by_addon) VALUES ('aa', 7, 1000, 5, 1), ('ff', 9, 2000, NULL, 0)`); err != nil {
+		t.Fatal(err)
+	}
+	rows := func() string {
+		t.Helper()
+		var got string
+		if err := d.QueryRow(`SELECT group_concat(info_hash || ' ' || torbox_id || ' ' || created_at || ' ' || COALESCE(seed_done_at, '-') || ' ' || added_by_addon, '|')
+			FROM (SELECT * FROM torbox_torrents ORDER BY info_hash)`).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	const want = "aa 7 1000 5 1|ff 9 2000 - 0"
+	p, err := newProvider(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.UpTo(context.Background(), 3); err != nil {
+		t.Fatal(err)
+	}
+	if got := rows(); got != want {
+		t.Fatalf("rows after up = %q, want %q", got, want)
+	}
+	// Nothing is paused at first.
+	var paused int
+	if err := d.QueryRow(`SELECT count(*) FROM torbox_torrents WHERE seed_paused_at IS NOT NULL OR seed_paused_for IS NOT NULL OR seed_paused_id IS NOT NULL`).Scan(&paused); err != nil || paused != 0 {
+		t.Fatalf("%d rows are paused, %v", paused, err)
+	}
+	if _, err := d.Exec(`UPDATE torbox_torrents SET seed_paused_at = 3000, seed_paused_for = 'bb', seed_paused_id = 7 WHERE info_hash = 'aa'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.DownTo(context.Background(), 2); err != nil {
+		t.Fatal(err)
+	}
+	if got := rows(); got != want {
+		t.Fatalf("rows after down = %q, want %q", got, want)
+	}
+	if want, got := schemaDump(t, migrateTo(t, 2), "torbox_torrents"), schemaDump(t, d, "torbox_torrents"); want != got {
+		t.Errorf("schema after Down differs\n--- version 2\n%s\n--- after down\n%s", want, got)
 	}
 }
 

@@ -82,6 +82,7 @@ type apiTorrent struct {
 	Active           bool      `json:"active"`
 	CreatedAt        any       `json:"created_at,omitempty"`
 	CachedAt         any       `json:"cached_at"`
+	Eta              any       `json:"eta,omitempty"`
 	Files            []apiFile `json:"files"`
 }
 
@@ -121,12 +122,21 @@ type fakeTorbox struct {
 	// carried out, like a gateway in front of TorBox can.
 	createAnswer func(w http.ResponseWriter)
 
-	controls   []string          // "delete:7", "stop_seeding:7", "queue-start:900", "queue-delete:900", in order
+	controls   []string          // "delete:7", "stop_seeding:7", "resume:7", "queue-start:900", "queue-delete:900", in order
 	controlErr map[string]string // operation -> TorBox error code, e.g. "stop_seeding"
 	badBody    []string          // control bodies that were not exactly the two expected fields
-	// slots, when set, refuses to start a queue entry while that many torrents
-	// are active.
+	// slots, when set, refuses to start a queue entry or to resume a torrent
+	// while that many torrents are active.
 	slots *int
+	// lateSlots is how many more times that is refused although a slot is free:
+	// TorBox has not released it yet.
+	lateSlots int
+	// lostAnswer: TorBox carries out these operations, but a gateway answers.
+	lostAnswer map[string]bool
+	// idleResume: an accepted resume does not make the torrent active.
+	idleResume bool
+	// beforeControl runs before a control is carried out.
+	beforeControl func(name string)
 	// afterControl runs once a control was carried out, before its answer.
 	afterControl func()
 	requests     int
@@ -281,9 +291,16 @@ func (f *fakeTorbox) control(w http.ResponseWriter, r *http.Request) {
 	var body map[string]any
 	raw, _ := io.ReadAll(r.Body)
 	_ = json.Unmarshal(raw, &body)
+	op, _ := body["operation"].(string)
+	f.mu.Lock()
+	before := f.beforeControl
+	f.mu.Unlock()
+	if before != nil {
+		before(op)
+	}
 	f.mu.Lock()
 	code := f.controlLocked(r.URL.Path, string(raw), body)
-	after := f.afterControl
+	after, lost := f.afterControl, f.lostAnswer[op]
 	f.mu.Unlock()
 	if code != "" {
 		fail(w, code)
@@ -292,7 +309,26 @@ func (f *fakeTorbox) control(w http.ResponseWriter, r *http.Request) {
 	if after != nil {
 		after()
 	}
+	if lost {
+		gatewayTimeout(w)
+		return
+	}
 	ok(w, nil)
+}
+
+// slotLocked reports whether another torrent can become active.
+func (f *fakeTorbox) slotLocked() bool {
+	if f.lateSlots > 0 {
+		f.lateSlots--
+		return false
+	}
+	active := 0
+	for _, t := range f.torrents {
+		if t.Active {
+			active++
+		}
+	}
+	return f.slots == nil || active < *f.slots
 }
 
 // controlLocked carries out one control and returns TorBox's error code or "".
@@ -325,16 +361,20 @@ func (f *fakeTorbox) controlLocked(path, raw string, body map[string]any) string
 		}
 		t.Active = false
 		f.torrents[id] = t
+	case "resume":
+		t, found := f.torrents[id]
+		if !found {
+			return "ITEM_NOT_FOUND"
+		}
+		if !f.slotLocked() {
+			return "ACTIVE_LIMIT"
+		}
+		t.Active = !f.idleResume
+		f.torrents[id] = t
 	case "queue-delete":
 		f.queue = slices.DeleteFunc(f.queue, func(q apiQueued) bool { return q.ID == id })
 	case "queue-start":
-		active := 0
-		for _, t := range f.torrents {
-			if t.Active {
-				active++
-			}
-		}
-		if f.slots != nil && active >= *f.slots {
+		if !f.slotLocked() {
 			return "ACTIVE_LIMIT"
 		}
 		for i, q := range f.queue {

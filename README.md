@@ -142,6 +142,7 @@ Instead of downloading torrents on your own server, the addon can hand them to [
 - In the stream list, `⚡ TorBox` means TorBox already has the torrent and it plays instantly. `⏳ Downloads on TorBox first` means it hasn't been downloaded yet.
 - When you play a stream TorBox doesn't have yet, the addon uploads the nCore `.torrent` file to TorBox and Stremio plays a short "Downloading on TorBox" video. Try again after a few minutes.
 - Torrents are uploaded with seeding turned on, so TorBox seeds them back to nCore with your passkey.
+- When all your TorBox slots are taken, playing something new pauses the seeding of one of the addon's torrents. One that nCore no longer requires you to seed goes first, then the one with the most seeding time left. Its seeding resumes after the download, as soon as a slot is free. The Torrents page shows it as `Seeding paused` until then.
 - Torrents already downloaded on your server keep seeding, whichever download target you choose.
 
 > [!WARNING]

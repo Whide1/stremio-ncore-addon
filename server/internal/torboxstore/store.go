@@ -229,11 +229,21 @@ type mapping struct {
 	// created is created_at in ms.
 	created int64
 	owner   owner
+	// paused: its seeding was stopped to make room.
+	paused bool
+}
+
+// stays reports whether the row needs no change after res was found. A queue
+// entry says nothing about a stopped copy: the row and its pause stay until the
+// entry is a torrent with an id.
+func (m mapping) stays(res Result) bool {
+	return res.torrentID() == m.id || m.paused && res.Torrent == nil
 }
 
 func (s *Store) readMapping(ctx context.Context, infoHash string) (mapping, error) {
 	m := mapping{exists: true}
-	err := s.DB.QueryRowContext(ctx, `SELECT torbox_id, CAST(created_at AS INTEGER), added_by_addon FROM torbox_torrents WHERE info_hash = ?`, infoHash).Scan(&m.id, &m.created, &m.owner)
+	err := s.DB.QueryRowContext(ctx, `SELECT torbox_id, CAST(created_at AS INTEGER), added_by_addon, seed_paused_at IS NOT NULL
+		FROM torbox_torrents WHERE info_hash = ?`, infoHash).Scan(&m.id, &m.created, &m.owner, &m.paused)
 	if errors.Is(err, sql.ErrNoRows) {
 		return mapping{}, nil
 	}
@@ -276,7 +286,7 @@ func (s *Store) resolve(ctx context.Context, infoHash, sourceID string, allowUpl
 		switch {
 		case m.exists:
 			s.sighted(infoHash)
-			if res.torrentID() != m.id {
+			if !m.stays(res) {
 				// Before the row's time is set to now. A row with an id is about a
 				// copy that is gone, whose owner no longer matters.
 				if m.owner == unsettled && m.id == 0 {
@@ -359,6 +369,12 @@ func (s *Store) rememberForeign(ctx context.Context, infoHash string, id int64) 
 	return nil
 }
 
+// keepPauseOf keeps a pause only if it is of the torrent with the given TorBox
+// id (three arguments): another id is a new copy, which was never stopped.
+const keepPauseOf = `seed_paused_at = CASE WHEN seed_paused_id = ? THEN seed_paused_at END,
+			seed_paused_for = CASE WHEN seed_paused_id = ? THEN seed_paused_for END,
+			seed_paused_id = CASE WHEN seed_paused_id = ? THEN seed_paused_id END`
+
 // relink points a row at the copy of the torrent that is on the account now,
 // under another id than the row's (oldID, created). A row without an id is of a
 // queued torrent that TorBox has started: it keeps its owner. A row with an id
@@ -368,9 +384,10 @@ func (s *Store) rememberForeign(ctx context.Context, infoHash string, id int64) 
 // left alone.
 func (s *Store) relink(ctx context.Context, infoHash string, oldID, created, id int64) error {
 	if _, err := s.DB.ExecContext(ctx, `UPDATE torbox_torrents SET torbox_id = ?, created_at = ?, seed_done_at = NULL,
+			`+keepPauseOf+`,
 			added_by_addon = CASE WHEN torbox_id = 0 THEN added_by_addon ELSE 0 END
 		WHERE info_hash = ? AND torbox_id = ? AND CAST(created_at AS INTEGER) = ?`,
-		id, s.nowFn().UnixMilli(), infoHash, oldID, created); err != nil {
+		id, s.nowFn().UnixMilli(), id, id, id, infoHash, oldID, created); err != nil {
 		return fmt.Errorf("storing TorBox mapping of %s: %w", infoHash, err)
 	}
 	return nil
@@ -378,7 +395,8 @@ func (s *Store) relink(ctx context.Context, infoHash string, oldID, created, id 
 
 // claim records, before the upload, that the addon is adding infoHash, so that
 // an upload whose answer is lost still counts as the addon's. It resets what
-// belonged to an earlier copy of the torrent on TorBox.
+// belonged to an earlier copy of the torrent on TorBox, except its pause: the
+// copy may be there after all, and then it must still be resumed.
 func (s *Store) claim(ctx context.Context, infoHash, sourceID string) error {
 	if _, err := s.DB.ExecContext(ctx, `INSERT INTO torbox_torrents (info_hash, torbox_id, created_at, ncore_id, added_by_addon)
 		VALUES (?, 0, ?, ?, 1)
@@ -390,40 +408,45 @@ func (s *Store) claim(ctx context.Context, infoHash, sourceID string) error {
 	return nil
 }
 
-// unclaim undoes claim after TorBox refused the upload: the torrent is known
-// not to be on the account because of it.
-func (s *Store) unclaim(ctx context.Context, infoHash string, prev mapping) {
+// unclaim undoes claim: the torrent is known not to be on the account because of
+// this upload.
+func (s *Store) unclaim(ctx context.Context, infoHash string, prev mapping) error {
 	var err error
 	if prev.exists {
-		_, err = s.DB.ExecContext(ctx, `UPDATE torbox_torrents SET torbox_id = ?, added_by_addon = ? WHERE info_hash = ? AND torbox_id = 0`,
-			prev.id, prev.owner, infoHash)
+		_, err = s.DB.ExecContext(ctx, `UPDATE torbox_torrents SET torbox_id = ?, created_at = ?, added_by_addon = ? WHERE info_hash = ? AND torbox_id = 0`,
+			prev.id, prev.created, prev.owner, infoHash)
 	} else {
 		_, err = s.DB.ExecContext(ctx, `DELETE FROM torbox_torrents WHERE info_hash = ? AND torbox_id = 0`, infoHash)
 	}
 	if err != nil {
-		slog.WarnContext(ctx, "Could not undo the TorBox mapping of a refused upload", "info_hash", infoHash, "error", err)
-	}
-}
-
-// setOwner changes who added the torrent.
-func (s *Store) setOwner(ctx context.Context, infoHash string, o owner) error {
-	if _, err := s.DB.ExecContext(ctx, `UPDATE torbox_torrents SET added_by_addon = ? WHERE info_hash = ?`, o, infoHash); err != nil {
-		return fmt.Errorf("storing TorBox mapping of %s: %w", infoHash, err)
+		return fmt.Errorf("undoing the TorBox mapping of %s: %w", infoHash, err)
 	}
 	return nil
 }
 
-// setTorboxID stores the TorBox id of the row, 0 meaning not known yet.
+// setTorboxID stores the TorBox id of the row. A pause of another copy is over.
 func (s *Store) setTorboxID(ctx context.Context, infoHash string, id int64) error {
-	if _, err := s.DB.ExecContext(ctx, `UPDATE torbox_torrents SET torbox_id = ? WHERE info_hash = ?`, id, infoHash); err != nil {
+	if _, err := s.DB.ExecContext(ctx, `UPDATE torbox_torrents SET torbox_id = ?, `+keepPauseOf+` WHERE info_hash = ?`,
+		id, id, id, id, infoHash); err != nil {
 		return fmt.Errorf("storing TorBox mapping of %s: %w", infoHash, err)
 	}
 	return nil
+}
+
+// uploaded stores the id that TorBox gave for an upload. The id of the row from
+// before means that TorBox had the torrent all along: the row is about it again,
+// and its owner is who it was.
+func (s *Store) uploaded(ctx context.Context, infoHash string, prev mapping, id int64) error {
+	if id == prev.id {
+		return s.unclaim(ctx, infoHash, prev)
+	}
+	return s.setTorboxID(ctx, infoHash, id)
 }
 
 // upload adds the nCore torrent to TorBox. prev is the row from before. When
 // TorBox says it already has the torrent, that one is returned and it is
-// not the addon's, unless it can be an earlier upload whose id never arrived.
+// not the addon's, unless it is the one of the row, which the lookups missed, or
+// can be an earlier upload whose id never arrived.
 func (s *Store) upload(ctx context.Context, key, infoHash, sourceID string, prev mapping) (Result, error) {
 	url, err := s.Ncore.TorrentURLByID(ctx, sourceID)
 	if err != nil {
@@ -444,17 +467,18 @@ func (s *Store) upload(ctx context.Context, key, infoHash, sourceID string, prev
 	if err != nil {
 		if !torbox.IsDuplicate(err) {
 			if torbox.Refused(err) {
-				s.unclaim(ctx, infoHash, prev)
+				if undoErr := s.unclaim(ctx, infoHash, prev); undoErr != nil {
+					slog.WarnContext(ctx, "Could not undo a refused upload", "info_hash", infoHash, "error", undoErr)
+				}
 			}
 			return Result{}, err
 		}
-		// Somebody else added it in the meantime. A row with an id is about a
-		// copy that was gone before the upload.
-		who := foreign
-		if prev.owner == ours && prev.id == 0 {
-			who = ours
+		// The row is again about what it was before, whatever the lookup says. An old
+		// row that cannot tell who added the torrent is not the addon's.
+		if prev.id == 0 && prev.owner == unsettled {
+			prev.owner = foreign
 		}
-		if err := s.setOwner(ctx, infoHash, who); err != nil {
+		if err := s.unclaim(ctx, infoHash, prev); err != nil {
 			return Result{}, err
 		}
 		res, findErr := s.find(ctx, key, infoHash)
@@ -462,18 +486,23 @@ func (s *Store) upload(ctx context.Context, key, infoHash, sourceID string, prev
 			return Result{}, findErr
 		}
 		if res.Missing() {
-			s.unclaim(ctx, infoHash, prev)
 			return Result{}, err
 		}
 		slog.InfoContext(ctx, fmt.Sprintf("Torrent %s already exists on TorBox (%d, queue entry %d)", infoHash, res.torrentID(), res.QueuedID))
-		return res, s.setTorboxID(ctx, infoHash, res.torrentID())
+		switch {
+		case !prev.exists: // somebody else added it in the meantime
+			return res, s.rememberForeign(ctx, infoHash, res.torrentID())
+		case prev.stays(res): // the lookups before the upload missed it
+			return res, nil
+		}
+		return res, s.relink(ctx, infoHash, prev.id, prev.created, res.torrentID())
 	}
 
-	// Stored before anything else can fail: from here on TorBox has it.
-	if err := s.setTorboxID(ctx, infoHash, created.TorrentID); err != nil {
-		return Result{}, err
-	}
 	if created.TorrentID > 0 {
+		// Stored before anything else can fail: from here on TorBox has it.
+		if err := s.uploaded(ctx, infoHash, prev, created.TorrentID); err != nil {
+			return Result{}, err
+		}
 		slog.InfoContext(ctx, fmt.Sprintf("Added torrent \"%s\" to TorBox (%d)", details.Name, created.TorrentID))
 		t, err := s.Torbox.GetTorrent(ctx, key, created.TorrentID)
 		if err != nil {
@@ -497,7 +526,7 @@ func (s *Store) upload(ctx context.Context, key, infoHash, sourceID string, prev
 		return Result{}, httpx.Errorf(http.StatusBadGateway, "TorBox accepted %s, but it is neither active nor queued", infoHash)
 	}
 	if res.Torrent != nil { // started in the meantime
-		return res, s.setTorboxID(ctx, infoHash, res.Torrent.ID)
+		return res, s.uploaded(ctx, infoHash, prev, res.Torrent.ID)
 	}
 	return res, nil
 }
@@ -575,6 +604,8 @@ func (s *Store) Stats(ctx context.Context) ([]torrentstore.Summary, error) {
 				sum.State = "downloading"
 			case t.Active:
 				sum.State = "seeding"
+			case r.pause.of(t):
+				sum.State = "paused"
 			default:
 				sum.State = "finished"
 			}

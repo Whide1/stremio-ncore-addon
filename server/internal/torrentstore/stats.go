@@ -34,7 +34,8 @@ type Summary struct {
 	Viewers    []Viewer      `json:"viewers"`
 	Source     string        `json:"source,omitempty"`
 	// The rest is for TorBox torrents only.
-	// State is downloading, queued, seeding, finished or failed.
+	// State is downloading, queued, seeding, paused, finished or failed. paused:
+	// the addon stopped its seeding to make room and will resume it.
 	State string `json:"state,omitempty"`
 	// LastVideoID is the IMDb id last played, with :season:episode for a
 	// series. LastPlayedAt (ms) is the latest request by anybody since the

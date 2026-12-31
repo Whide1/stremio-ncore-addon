@@ -20,6 +20,7 @@ const stateBadges = {
   queued: { label: 'Queued', variant: 'warning' },
   downloading: { label: 'Downloading', variant: 'primary' },
   seeding: { label: 'Seeding', variant: 'success' },
+  paused: { label: 'Seeding paused', variant: 'warning' },
   finished: { label: 'Finished', variant: 'secondary' },
   failed: { label: 'Failed', variant: 'destructive' },
 } as const;

@@ -327,10 +327,10 @@ export interface components {
              */
             source?: "local" | "torbox";
             /**
-             * @description TorBox mode only. Where the torrent is on TorBox.
+             * @description TorBox mode only. Where the torrent is on TorBox. `paused` means the addon stopped its seeding to make room for a download, and resumes it when a slot is free.
              * @enum {string}
              */
-            state?: "downloading" | "queued" | "seeding" | "finished" | "failed";
+            state?: "downloading" | "queued" | "seeding" | "paused" | "finished" | "failed";
             /** @description TorBox mode only. The IMDb id last played, with :season:episode for a series. Absent when nobody played it. */
             lastVideoId?: string;
             /** @description TorBox mode only. When anybody last requested the torrent, in milliseconds since the epoch. Absent when nobody did since it was added. */

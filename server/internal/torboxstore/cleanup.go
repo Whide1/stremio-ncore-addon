@@ -81,6 +81,7 @@ type cleanupRow struct {
 	owner                owner
 	ncoreID, lastVideo   sql.NullString
 	seedDone, lastPlayed sql.NullInt64
+	pause                pause
 }
 
 // active finds the row's torrent among the account's active ones. A torrent
@@ -109,7 +110,8 @@ func (r cleanupRow) queued(all []torbox.Queued) (torbox.Queued, bool) {
 // loadRows reads the rows of the torrents that are the addon's or may be:
 // settleOwners tells which.
 func (s *Store) loadRows(ctx context.Context) ([]cleanupRow, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT info_hash, torbox_id, CAST(created_at AS INTEGER), added_by_addon, ncore_id, last_video_id, seed_done_at, last_played_at
+	rows, err := s.DB.QueryContext(ctx, `SELECT info_hash, torbox_id, CAST(created_at AS INTEGER), added_by_addon, ncore_id, last_video_id, seed_done_at, last_played_at,
+			seed_paused_at, seed_paused_for, seed_paused_id
 		FROM torbox_torrents WHERE added_by_addon != ? ORDER BY created_at, info_hash`, foreign)
 	if err != nil {
 		return nil, fmt.Errorf("listing the torrents the addon added to TorBox: %w", err)
@@ -118,7 +120,8 @@ func (s *Store) loadRows(ctx context.Context) ([]cleanupRow, error) {
 	var out []cleanupRow
 	for rows.Next() {
 		var r cleanupRow
-		if err := rows.Scan(&r.hash, &r.torboxID, &r.created, &r.owner, &r.ncoreID, &r.lastVideo, &r.seedDone, &r.lastPlayed); err != nil {
+		if err := rows.Scan(&r.hash, &r.torboxID, &r.created, &r.owner, &r.ncoreID, &r.lastVideo, &r.seedDone, &r.lastPlayed,
+			&r.pause.at, &r.pause.madeFor, &r.pause.id); err != nil {
 			return nil, fmt.Errorf("reading the torrents the addon added to TorBox: %w", err)
 		}
 		r.key = strings.ToLower(r.hash)
@@ -209,7 +212,15 @@ func (s *Store) forgetLost(ctx context.Context, r cleanupRow) {
 		return
 	}
 	slog.InfoContext(ctx, "A queued TorBox torrent is gone; the addon forgets it", "info_hash", r.key)
-	s.forget(ctx, r)
+	if r.pause.at.Valid {
+		// Only the new upload is gone. The row is again about the copy that was
+		// stopped; resumeSeeding finds out what became of that one.
+		if err := s.relink(ctx, r.hash, r.torboxID, r.created, r.pause.id.Int64); err != nil {
+			slog.WarnContext(ctx, "Could not keep the row of a paused TorBox torrent", "error", err)
+		}
+	} else {
+		s.forget(ctx, r)
+	}
 	s.sighted(r.key)
 }
 
@@ -352,13 +363,10 @@ func (s *Store) plan(ctx context.Context, key string, cfg config.TorboxCleanup) 
 		if !t.DownloadFinished {
 			continue
 		}
-		if r.created <= 0 || t.AddedUnreadable {
+		added, ok := addedAt(r, t)
+		if !ok {
 			slog.WarnContext(ctx, "Keeping TorBox torrent: its time added is unreadable", "name", t.Name)
 			continue
-		}
-		added := r.created
-		if !t.AddedAt.IsZero() {
-			added = max(added, t.AddedAt.UnixMilli())
 		}
 		if s.since(added) < minAge {
 			continue
@@ -394,6 +402,18 @@ func (s *Store) plan(ctx context.Context, key string, cfg config.TorboxCleanup) 
 			rule: fmt.Sprintf("queued, not requested for %d hours", cfg.QueueKeepHours)})
 	}
 	return d, nil
+}
+
+// addedAt is when, in ms, the torrent t of the row r was added: the later of the
+// two known times. It reports false when that cannot be told.
+func addedAt(r cleanupRow, t torbox.Torrent) (int64, bool) {
+	if r.created <= 0 || t.AddedUnreadable {
+		return 0, false
+	}
+	if t.AddedAt.IsZero() {
+		return r.created, true
+	}
+	return max(r.created, t.AddedAt.UnixMilli()), true
 }
 
 // stepFor is what to do with a torrent that is done seeding, or nil.
@@ -688,20 +708,13 @@ type cleanupSettings struct {
 }
 
 func (s *Store) settings(ctx context.Context) (cleanupSettings, error) {
-	c, err := s.Config.Get(ctx)
-	if err != nil {
-		return cleanupSettings{}, err
+	set, err := s.swapSettings(ctx)
+	if err != nil || !set.torbox {
+		return set, err
 	}
-	if c == nil || c.DownloadTarget != config.TargetTorbox {
-		return cleanupSettings{}, nil
-	}
-	set := cleanupSettings{torbox: true, enabled: c.DeleteAfterHitnrun, cfg: c.TorboxCleanup}
 	// A value out of range would make everything look old.
 	if err := set.cfg.Validate(); err != nil {
 		return cleanupSettings{}, fmt.Errorf("the stored TorBox cleanup settings are invalid, so nothing is cleaned up: %w", err)
-	}
-	if set.key, err = s.APIKey(ctx); err != nil {
-		return cleanupSettings{}, err
 	}
 	return set, nil
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -17,13 +18,18 @@ type row struct {
 	id, createdAt, added int64
 	ncoreID, lastVideo   sql.NullString
 	seedDone, lastPlayed sql.NullInt64
+	pausedAt             sql.NullInt64
+	pausedFor            sql.NullString
+	pausedID             sql.NullInt64
 }
 
 func (e env) row(t *testing.T, hash string) row {
 	t.Helper()
 	var r row
-	err := e.db.QueryRow(`SELECT torbox_id, CAST(created_at AS INTEGER), added_by_addon, ncore_id, last_video_id, seed_done_at, last_played_at
-		FROM torbox_torrents WHERE info_hash = ?`, hash).Scan(&r.id, &r.createdAt, &r.added, &r.ncoreID, &r.lastVideo, &r.seedDone, &r.lastPlayed)
+	err := e.db.QueryRow(`SELECT torbox_id, CAST(created_at AS INTEGER), added_by_addon, ncore_id, last_video_id, seed_done_at, last_played_at,
+			seed_paused_at, seed_paused_for, seed_paused_id
+		FROM torbox_torrents WHERE info_hash = ?`, hash).Scan(&r.id, &r.createdAt, &r.added, &r.ncoreID, &r.lastVideo, &r.seedDone, &r.lastPlayed,
+		&r.pausedAt, &r.pausedFor, &r.pausedID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return row{}
 	}
@@ -136,7 +142,7 @@ func TestFoundTorrentGetsAForeignRow(t *testing.T) {
 
 func TestUploadOfAGoneForeignTorrentBecomesTheAddons(t *testing.T) {
 	e := newEnv(t)
-	e.insertRow(t, infoHash, 5, 1000, 0)
+	e.insertRow(t, infoHash, 4, 1000, 0)
 	if _, err := e.ensure(context.Background(), infoHash, sourceID); err != nil {
 		t.Fatal(err)
 	}
@@ -199,11 +205,11 @@ func TestDuplicateAnswerMeansSomebodyElseAddedIt(t *testing.T) {
 
 func TestReuploadResetsSeedDoneAndCreatedAt(t *testing.T) {
 	e := newEnv(t)
-	e.insertRow(t, infoHash, 5, 1000, 1)
+	e.insertRow(t, infoHash, 4, 1000, 1)
 	if _, err := e.db.Exec(`UPDATE torbox_torrents SET seed_done_at = 2000, last_video_id = 'tt1'`); err != nil {
 		t.Fatal(err)
 	}
-	// The torrent was deleted from TorBox: id 5 is gone, so it is uploaded again.
+	// The torrent was deleted from TorBox: id 4 is gone, so it is uploaded again.
 	if _, err := e.ensure(context.Background(), infoHash, sourceID); err != nil {
 		t.Fatal(err)
 	}
@@ -537,5 +543,25 @@ func TestStaleOwnerIsNotStored(t *testing.T) {
 		if got := e.row(t, tc.hash).added; got != tc.want {
 			t.Errorf("%s: added_by_addon = %d, want %d", name, got, tc.want)
 		}
+	}
+}
+
+// The lookups missed the torrent, and TorBox answers the upload with the one it
+// has: that one is still whose it was.
+func TestAnUploadAnsweredWithTheOldIDKeepsTheOwner(t *testing.T) {
+	for _, who := range []owner{foreign, ours, unsettled} {
+		t.Run(fmt.Sprint(who), func(t *testing.T) {
+			c := newCleanupEnv(t)
+			c.ownReal(t, "tt1", false)
+			c.mustExec(t, `UPDATE torbox_torrents SET added_by_addon = ?`, who)
+			before := c.row(t, infoHash)
+			c.tb.set(func(f *fakeTorbox) { f.torrents, f.nextID = map[int64]apiTorrent{}, 7 })
+			if _, err := c.store.Ensure(context.Background(), infoHash, sourceID, true); err != nil {
+				t.Fatal(err)
+			}
+			if got := c.row(t, infoHash); c.tb.uploadCount() != 1 || got != before {
+				t.Fatalf("row = %+v, want %+v", got, before)
+			}
+		})
 	}
 }

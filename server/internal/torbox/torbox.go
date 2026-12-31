@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"mime/multipart"
 	"net/http"
 	"net/url"
@@ -256,7 +257,10 @@ type Torrent struct {
 	// so the torrent may be younger than it looks.
 	AddedAt         time.Time
 	AddedUnreadable bool
-	Files           []File
+	// SeedLeft is TorBox's eta, for a finished torrent the seeding time left. 0
+	// when it is missing or makes no sense.
+	SeedLeft time.Duration
+	Files    []File
 }
 
 type apiTorrent struct {
@@ -269,7 +273,9 @@ type apiTorrent struct {
 	Active           *bool    `json:"active"`
 	CreatedAt        any      `json:"created_at"`
 	CachedAt         any      `json:"cached_at"`
-	Files            []struct {
+	// Raw, so that an odd value does not fail the whole list.
+	Eta   json.RawMessage `json:"eta"`
+	Files []struct {
 		ID        int64  `json:"id"`
 		Name      string `json:"name"`
 		ShortName string `json:"short_name"`
@@ -311,6 +317,7 @@ func (t apiTorrent) toTorrent() Torrent {
 			out.AddedAt = at
 		}
 	}
+	out.SeedLeft = parseSeconds(t.Eta)
 	for _, f := range t.Files {
 		out.Files = append(out.Files, File{ID: f.ID, Name: f.Name, ShortName: f.ShortName, Size: f.Size})
 	}
@@ -319,11 +326,29 @@ func (t apiTorrent) toTorrent() Torrent {
 
 // Refused reports whether err is TorBox's own refusal of a call, which is then
 // known not to have changed anything. A transport failure, an answer without an
-// error code (a gateway's) or a server error proves nothing: TorBox may have
-// done the work.
+// error code (a gateway's) or an error of TorBox's own proves nothing: TorBox may
+// have done the work.
 func Refused(err error) bool {
 	var ae *apiError
-	return errors.As(err, &ae) && ae.code != "" && ae.status < 500
+	return errors.As(err, &ae) && ae.code != "" && ae.status < 500 && !ownError.MatchString(ae.code)
+}
+
+// ownError matches the codes of TorBox's own errors. They can come with a status
+// below 500.
+var ownError = regexp.MustCompile(`(?i)database|server|unknown`)
+
+// general matches the codes of refusals that would meet every item alike.
+var general = regexp.MustCompile(`(?i)auth|token|limit|cooldown|plan|admin`)
+
+// RefusedItem reports whether TorBox refused a call (see Refused) for a reason
+// that can lie in the one item it was about, so that the same call for another
+// item is worth a try. The key or a limit is none.
+func RefusedItem(err error) bool {
+	var ae *apiError
+	if !Refused(err) || !errors.As(err, &ae) || general.MatchString(ae.code) {
+		return false
+	}
+	return ae.status != http.StatusUnauthorized && ae.status != http.StatusForbidden && ae.status != http.StatusTooManyRequests
 }
 
 // duplicate matches TorBox's ways of saying the torrent is already on the
@@ -567,6 +592,16 @@ func parseTime(s string) time.Time {
 	return time.Time{}
 }
 
+// parseSeconds reads a number of seconds. Anything else, or a number that is
+// negative or too large for a duration, is 0.
+func parseSeconds(raw json.RawMessage) time.Duration {
+	var s float64
+	if json.Unmarshal(raw, &s) != nil || s <= 0 || s >= math.MaxInt64/float64(time.Second) {
+		return 0
+	}
+	return time.Duration(s * float64(time.Second))
+}
+
 // QueueOp is an operation of ControlQueued.
 type QueueOp string
 
@@ -598,6 +633,19 @@ func (c *Client) StopSeeding(ctx context.Context, key string, torrentID int64) e
 		TorrentID int64  `json:"torrent_id"`
 		Operation string `json:"operation"`
 	}{torrentID, "stop_seeding"})
+}
+
+// ResumeTorrent starts one stopped torrent again, which takes a slot: TorBox may
+// refuse with IsActiveLimit.
+func (c *Client) ResumeTorrent(ctx context.Context, key string, torrentID int64) error {
+	action := "resume torrent " + strconv.FormatInt(torrentID, 10)
+	if torrentID <= 0 {
+		return errors.New("refusing to " + action)
+	}
+	return c.control(ctx, key, "/v1/api/torrents/controltorrent", action, struct {
+		TorrentID int64  `json:"torrent_id"`
+		Operation string `json:"operation"`
+	}{torrentID, "resume"})
 }
 
 // DeleteTorrent deletes one active torrent and its files from the account.

@@ -300,6 +300,30 @@ func TestTorrentActiveFlag(t *testing.T) {
 	}
 }
 
+func TestSeedLeft(t *testing.T) {
+	for eta, want := range map[string]time.Duration{
+		`1209600`: 14 * 24 * time.Hour,
+		`1.5`:     1500 * time.Millisecond,
+		`0`:       0,
+		`-1`:      0,
+		`null`:    0,
+		`"3600"`:  0,
+		`{"a":1}`: 0,
+		`1e18`:    0, // more than a duration holds
+		`1e999`:   0,
+	} {
+		c := newSrv(t, jsonReply(200, `{"success":true,"data":[{"id":1,"hash":"AA","eta":`+eta+`},{"id":2,"hash":"BB"}]}`))
+		got, err := c.ListAll(context.Background(), "KEY")
+		if err != nil || len(got) != 2 {
+			t.Errorf("eta %s: got %+v, %v", eta, got, err)
+			continue
+		}
+		if got[0].SeedLeft != want || got[1].SeedLeft != 0 {
+			t.Errorf("eta %s: %v and %v, want %v and 0", eta, got[0].SeedLeft, got[1].SeedLeft, want)
+		}
+	}
+}
+
 func TestListAll(t *testing.T) {
 	c := newSrv(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v1/api/torrents/mylist" || r.URL.Query().Get("bypass_cache") != "true" || r.URL.Query().Has("id") {
@@ -402,6 +426,38 @@ func TestCreateTorrentFailures(t *testing.T) {
 
 // Only TorBox's own refusal proves that nothing was added. A gateway answers
 // without a code, and a 5xx can come after the work was done.
+func TestRefusedItem(t *testing.T) {
+	for name, tc := range map[string]struct {
+		status int
+		code   string
+		want   bool
+	}{
+		"operation":        {400, "INVALID_OPERATION", true},
+		"gone":             {200, "ITEM_NOT_FOUND", true},
+		"not the user's":   {400, "NOT_OWNER", true},
+		"rate limit":       {200, "RATE_LIMIT_EXCEEDED", false},
+		"too many":         {429, "SLOW_DOWN", false},
+		"key":              {200, "BAD_TOKEN", false},
+		"unauthorized":     {401, "NO", false},
+		"forbidden":        {403, "NO", false},
+		"plan":             {400, "PLAN_RESTRICTED_FEATURE", false},
+		"slots":            {400, "ACTIVE_LIMIT", false},
+		"TorBox's trouble": {200, "DATABASE_ERROR", false},
+		"unknown":          {200, "UNKNOWN_ERROR", false},
+		"not clear":        {500, "INVALID_OPERATION", false},
+		"a gateway":        {400, "", false},
+	} {
+		c := newSrv(t, jsonReply(tc.status, `{"success":false,"error":"`+tc.code+`","detail":"no"}`))
+		err := c.StopSeeding(context.Background(), "KEY", 7)
+		if got := RefusedItem(err); err == nil || got != tc.want {
+			t.Errorf("%s: RefusedItem(%v) = %v, want %v", name, err, got, tc.want)
+		}
+	}
+	if RefusedItem(nil) {
+		t.Error("no error is a refusal")
+	}
+}
+
 func TestRefused(t *testing.T) {
 	for name, tc := range map[string]struct {
 		status  int
@@ -411,6 +467,8 @@ func TestRefused(t *testing.T) {
 		"refusal":           {400, `{"success":false,"error":"ACTIVE_LIMIT","detail":"no"}`, true},
 		"refusal in a 200":  {200, `{"success":false,"error":"DIFF_ISSUE","detail":"no"}`, true},
 		"server error":      {500, `{"success":false,"error":"DATABASE_ERROR","detail":"no"}`, false},
+		"error in a 200":    {200, `{"success":false,"error":"DATABASE_ERROR","detail":"no"}`, false},
+		"unknown error":     {400, `{"success":false,"error":"UNKNOWN_ERROR","detail":"no"}`, false},
 		"gateway page":      {504, `<html>gateway time-out</html>`, false},
 		"refusal, no code":  {403, `<html>forbidden</html>`, false},
 		"page in a 200":     {200, `<html>welcome</html>`, false},
@@ -556,6 +614,10 @@ var controls = map[string]struct {
 	"stop seeding": {
 		func(c *Client, id int64) error { return c.StopSeeding(context.Background(), "SECRETKEY", id) },
 		"/v1/api/torrents/controltorrent", `{"torrent_id":7,"operation":"stop_seeding"}`, "stop seeding torrent 7",
+	},
+	"resume": {
+		func(c *Client, id int64) error { return c.ResumeTorrent(context.Background(), "SECRETKEY", id) },
+		"/v1/api/torrents/controltorrent", `{"torrent_id":7,"operation":"resume"}`, "resume torrent 7",
 	},
 	"delete torrent": {
 		func(c *Client, id int64) error { return c.DeleteTorrent(context.Background(), "SECRETKEY", id) },

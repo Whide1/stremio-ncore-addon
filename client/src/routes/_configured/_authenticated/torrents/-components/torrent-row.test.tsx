@@ -122,6 +122,7 @@ describe('TorrentRow', () => {
       ['queued', 'Queued'],
       ['downloading', 'Downloading'],
       ['seeding', 'Seeding'],
+      ['paused', 'Seeding paused'],
       ['finished', 'Finished'],
       ['failed', 'Failed'],
     ] as const)('shows the %s state', async (state, label) => {
