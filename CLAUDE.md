@@ -32,7 +32,7 @@ The UI components in `client/src/components/ui` are shadcn/ui (Radix primitives,
 ### Go server shape
 
 - `main.go` and `router.go` are at the module root, with no `cmd/`. Everything else is `internal/<module>` (`auth`, `config`, `ncore`, `stream`, `torbox`, `torrentengine`, `playback`, `web` for the proxy, and so on).
-- Migrations use goose with its own `goose_db_version` table. A baseline migration adopts a database created by the TS server. Drizzle's `__drizzle_migrations` table is only read, never written, so users can roll back to the TS image until the first new goose migration.
+- Migrations use goose with its own `goose_db_version` table. A baseline migration adopts a database created by the TS server. Drizzle's `__drizzle_migrations` table is only read, never written, so users could roll back to the TS image until the first new goose migration. `00002_torbox_cleanup` is that migration, so the TS rollback ended with it.
 - The image is distroless `static-debian13:nonroot` (uid 65532) and needs `CGO_ENABLED=0`. At startup the server checks that `ADDON_DIR`, `config/` and `downloads/` are writable.
 - The placeholder video and logo are embedded (`internal/static`), so playback never depends on the client container.
 - The TorBox client is hand-written. Do **not** use `torbox-sdk-go`: it prints requests, including the Bearer API key, to stdout.

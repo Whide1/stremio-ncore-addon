@@ -33,6 +33,14 @@ type Summary struct {
 	Files      []FileSummary `json:"files"`
 	Viewers    []Viewer      `json:"viewers"`
 	Source     string        `json:"source,omitempty"`
+	// The rest is for TorBox torrents only.
+	// State is downloading, queued, seeding, finished or failed.
+	State string `json:"state,omitempty"`
+	// LastVideoID is the IMDb id last played, with :season:episode for a
+	// series. LastPlayedAt (ms) is the latest request by anybody since the
+	// torrent was added. Both are left out when unknown.
+	LastVideoID  string `json:"lastVideoId,omitempty"`
+	LastPlayedAt int64  `json:"lastPlayedAt,omitempty"`
 }
 
 // Stats lists the stored torrents present in the engine with their viewers,

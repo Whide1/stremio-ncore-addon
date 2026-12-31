@@ -7,6 +7,7 @@ import type { TorrentSummary } from '@client/integrations/api/types';
 import { QueryKeys } from '@client/integrations/tanstack-query/keys';
 import { cn } from '@client/lib/utils';
 import { formatBytes } from '@client/shared/format-bytes';
+import { formatLastPlayed } from '@client/shared/format-last-played';
 import { formatPercent } from '@client/shared/format-percent';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChevronDownIcon, Trash2Icon } from 'lucide-react';
@@ -14,6 +15,14 @@ import { useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 
 import { TorrentFile } from './torrent-file';
+
+const stateBadges = {
+  queued: { label: 'Queued', variant: 'warning' },
+  downloading: { label: 'Downloading', variant: 'primary' },
+  seeding: { label: 'Seeding', variant: 'success' },
+  finished: { label: 'Finished', variant: 'secondary' },
+  failed: { label: 'Failed', variant: 'destructive' },
+} as const;
 
 export function TorrentRow({
   torrent,
@@ -53,6 +62,11 @@ export function TorrentRow({
 
   const isTorbox = torrent.source === 'torbox';
   const isComplete = torrent.progress === 1;
+  const stateBadge = isTorbox && torrent.state ? stateBadges[torrent.state] : null;
+  const isQueued = torrent.state === 'queued';
+  const lastPlayed = isTorbox
+    ? formatLastPlayed(torrent.lastVideoId, torrent.lastPlayedAt)
+    : null;
   const viewers = torrent.viewers.map((viewer) => viewer.username);
 
   return (
@@ -64,6 +78,7 @@ export function TorrentRow({
               {torrent.name}
             </h3>
             {isTorbox && <Badge variant="primary">TorBox</Badge>}
+            {stateBadge && <Badge variant={stateBadge.variant}>{stateBadge.label}</Badge>}
             {isUnnecessary && <Badge variant="warning">Unnecessary</Badge>}
           </div>
 
@@ -94,6 +109,7 @@ export function TorrentRow({
             <MetaItem>
               {torrent.files.length} {torrent.files.length === 1 ? 'file' : 'files'}
             </MetaItem>
+            {lastPlayed && <MetaItem>Last played {lastPlayed}</MetaItem>}
             {viewers.length > 0 && <MetaItem>Watched by {viewers.join(', ')}</MetaItem>}
           </p>
         </div>
@@ -111,17 +127,15 @@ export function TorrentRow({
               className={cn('transition-transform duration-200', isOpen && 'rotate-180')}
             />
           </Button>
-          {!isTorbox && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-              onClick={() => setIsConfirmingDelete(true)}
-              aria-label="Delete torrent"
-            >
-              <Trash2Icon />
-            </Button>
-          )}
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+            onClick={() => setIsConfirmingDelete(true)}
+            aria-label="Delete torrent"
+          >
+            <Trash2Icon />
+          </Button>
         </div>
       </div>
 
@@ -137,21 +151,25 @@ export function TorrentRow({
         </ul>
       )}
 
-      {!isTorbox && (
-        <ConfirmDialog
-          open={isConfirmingDelete}
-          onOpenChange={setIsConfirmingDelete}
-          title="Delete this torrent?"
-          description="Its downloaded files are removed from this server and it stops seeding. This cannot be undone."
-          confirmLabel="Delete torrent"
-          onConfirm={handleDelete}
-          isPending={isPending}
-        >
-          <p className="rounded-lg border border-border bg-background/60 px-3 py-2 font-mono text-xs break-all text-muted-foreground">
-            {torrent.name}
-          </p>
-        </ConfirmDialog>
-      )}
+      <ConfirmDialog
+        open={isConfirmingDelete}
+        onOpenChange={setIsConfirmingDelete}
+        title="Delete this torrent?"
+        description={
+          !isTorbox
+            ? 'Its downloaded files are removed from this server and it stops seeding. This cannot be undone.'
+            : isQueued
+              ? 'It is only removed from the TorBox queue. Nothing was downloaded yet. This cannot be undone.'
+              : "It is deleted from TorBox right away, with its files, ignoring the seeding rules. If nCore still lists it as owing seeding, this can cause a hit'n'run on nCore. This cannot be undone."
+        }
+        confirmLabel="Delete torrent"
+        onConfirm={handleDelete}
+        isPending={isPending}
+      >
+        <p className="rounded-lg border border-border bg-background/60 px-3 py-2 font-mono text-xs break-all text-muted-foreground">
+          {torrent.name}
+        </p>
+      </ConfirmDialog>
     </li>
   );
 }

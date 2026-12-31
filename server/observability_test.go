@@ -148,6 +148,8 @@ func newObservedWith(t *testing.T, hostile bool) *observed {
 			}
 			fmt.Fprintf(w, `{"success":true,"data":{"id":42,"hash":%q,"name":%q,"download_finished":true,"progress":1,"download_state":"cached",`+
 				`"files":[{"id":3,"name":%q,"short_name":%q,"size":32768}]}}`, infoHash, torrentName, torrentName, torrentName)
+		case "/v1/api/queued/getqueued":
+			_, _ = w.Write([]byte(`{"success":true,"data":[]}`))
 		case "/v1/api/torrents/createtorrent":
 			fmt.Fprintf(w, `{"success":true,"data":{"torrent_id":42,"hash":%q}}`, infoHash)
 		case "/v1/api/torrents/requestdl":

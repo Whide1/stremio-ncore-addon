@@ -72,8 +72,9 @@ type lister struct {
 }
 
 // Routes registers GET /auth/{token}/stream/{type}/{imdbId}. Mount it under /api.
+// tb should be an *Availability, which keeps the list fast.
 func Routes(a *auth.Auth, cfg *config.Store, s Searcher, tb TorboxLookup, meta MetaLookup) func(chi.Router) {
-	l := &lister{cfg: cfg, search: s, torbox: newAvailability(tb), meta: meta}
+	l := &lister{cfg: cfg, search: s, torbox: tb, meta: meta}
 	return func(r chi.Router) {
 		r.With(a.RequireURLToken(false), cfg.RequireConfigured(http.StatusInternalServerError)).
 			Get("/auth/{token}/stream/{type}/{imdbId}", httpx.Handle(l.list))

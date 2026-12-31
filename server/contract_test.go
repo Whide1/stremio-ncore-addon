@@ -167,7 +167,7 @@ func (cl *client) login(username, password string) {
 }
 
 const contractSetup = `{"localIp":"10.0.0.5","remoteUrl":"","deleteAfterHitnrun":{"enabled":true,"cron":"0 3 * * *"},` +
-	`"downloadTarget":"local","torboxApiKey":"","admin":{"username":"root","password":"root-pass",` +
+	`"downloadTarget":"local","torboxApiKey":"",` + testCleanup + `,"admin":{"username":"root","password":"root-pass",` +
 	`"preferredLanguage":"en","preferredResolutions":["1080P"]}}`
 
 // ncoreFiles serves .torrent files by nCore id.
@@ -223,7 +223,7 @@ func runScenario(t *testing.T, c *contract) {
 	}
 	cfg = decode[map[string]any](t, cl.expect(http.StatusOK, "PUT", "/api/config",
 		`{"localIp":"10.0.0.6","remoteUrl":"https://addon.example.com","deleteAfterHitnrun":{"enabled":false,"cron":""},`+
-			`"downloadTarget":"local","torboxApiKey":""}`))
+			`"downloadTarget":"local","torboxApiKey":"",`+testCleanup+`}`))
 	if cfg["remoteUrl"] != "https://addon.example.com" {
 		t.Errorf("updated config = %v", cfg)
 	}
@@ -287,6 +287,27 @@ func runErrors(t *testing.T, c *contract) {
 	if got := decode[map[string]any](t, rec); got["message"] != "Username is already taken." || got["success"] != false {
 		t.Errorf("duplicate username body = %s", rec.Body)
 	}
+}
+
+// The admin routes ask TorBox in TorBox mode, so they fail when it does.
+func TestContractTorboxFailure(t *testing.T) {
+	const hash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	h, d, _ := contractRouter(t, newContract(t), ncoreFiles{}, t.TempDir())
+	cl := &client{t: t, h: h}
+	cl.expect(http.StatusCreated, "POST", "/api/config", contractSetup)
+	cl.login("root", "root-pass")
+	for _, q := range []string{
+		`UPDATE configuration SET download_target = 'torbox', torbox_api_key = 'k'`,
+		`INSERT INTO torbox_torrents (info_hash, torbox_id) VALUES ('` + hash + `', 1)`,
+	} {
+		if _, err := d.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cl.expect(http.StatusBadGateway, "GET", "/api/torrents", "")
+	cl.expect(http.StatusBadGateway, "GET", "/api/torrents/unnecessary", "")
+	cl.expect(http.StatusBadGateway, "DELETE", "/api/torrents/unnecessary", "")
+	cl.expect(http.StatusBadGateway, "DELETE", "/api/torrents/"+hash, "")
 }
 
 func TestContractScenario(t *testing.T) {

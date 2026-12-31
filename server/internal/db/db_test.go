@@ -55,6 +55,24 @@ func seedDrizzle(t *testing.T, d *sql.DB, names []string) {
 	}
 }
 
+// latestVersion is the newest goose migration.
+const latestVersion = 2
+
+// migrateTo applies the goose migrations up to version v on a fresh in-memory
+// database.
+func migrateTo(t *testing.T, v int64) *sql.DB {
+	t.Helper()
+	d := rawMem(t)
+	p, err := newProvider(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.UpTo(context.Background(), v); err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
 func TestMigrateFreshDB(t *testing.T) {
 	d, err := Open(context.Background(), ":memory:")
 	if err != nil {
@@ -71,7 +89,7 @@ func TestMigrateFreshDB(t *testing.T) {
 			t.Errorf("unexpected table %s", n)
 		}
 	}
-	if v := gooseVersion(t, d); v != 1 {
+	if v := gooseVersion(t, d); v != latestVersion {
 		t.Fatalf("version = %d", v)
 	}
 }
@@ -85,7 +103,7 @@ func TestMigrateIsIdempotent(t *testing.T) {
 	if err := Migrate(context.Background(), d); err != nil {
 		t.Fatal(err)
 	}
-	if v := gooseVersion(t, d); v != 1 {
+	if v := gooseVersion(t, d); v != latestVersion {
 		t.Fatalf("version = %d", v)
 	}
 }
@@ -267,11 +285,9 @@ func TestBaselineMatchesDrizzleSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer legacy.Close()
-	fresh, err := Open(context.Background(), ":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer fresh.Close()
+	// Only the baseline matches the TS server's schema; later migrations
+	// change it on purpose.
+	fresh := migrateTo(t, 1)
 	for _, tbl := range []string{"configuration", "users", "sessions", "torrents", "users_torrents", "torbox_torrents"} {
 		want := schemaDump(t, legacy, tbl)
 		got := schemaDump(t, fresh, tbl)
@@ -290,7 +306,7 @@ func TestFixtureAdopted(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	if v := gooseVersion(t, d); v != 1 {
+	if v := gooseVersion(t, d); v != latestVersion {
 		t.Fatalf("version = %d", v)
 	}
 	var n int
@@ -305,5 +321,90 @@ func TestFixtureAdopted(t *testing.T) {
 	}
 	if n != 2 {
 		t.Fatalf("users = %d", n)
+	}
+}
+
+func TestTorboxCleanupMigrationKeepsExistingRows(t *testing.T) {
+	d := migrateTo(t, 1)
+	if _, err := d.Exec(`INSERT INTO configuration (local_ip, download_target) VALUES ('10.0.0.1', 'torbox')`); err != nil {
+		t.Fatal(err)
+	}
+	// 0 is a row whose torrent was queued. Who added these torrents is not known
+	// (added_by_addon 2).
+	if _, err := d.Exec(`INSERT INTO torbox_torrents (info_hash, torbox_id, created_at) VALUES ('aa', 7, 1000), ('bb', 0, 2000)`); err != nil {
+		t.Fatal(err)
+	}
+	p, err := newProvider(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Up(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := d.Query(`SELECT info_hash, torbox_id, created_at, ncore_id, last_video_id, seed_done_at, last_played_at, added_by_addon FROM torbox_torrents ORDER BY info_hash`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var got []string
+	for rows.Next() {
+		var hash string
+		var id, created, added int64
+		var ncoreID, video sql.NullString
+		var done, played sql.NullInt64
+		if err := rows.Scan(&hash, &id, &created, &ncoreID, &video, &done, &played, &added); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, fmt.Sprintf("%s %d %d %v %v %v %v %d", hash, id, created, ncoreID.Valid, video.Valid, done.Valid, played.Valid, added))
+	}
+	want := []string{"aa 7 1000 false false false false 2", "bb 0 2000 false false false false 2"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("rows = %q, want %q", got, want)
+	}
+	var film, series, queue, stop int64
+	if err := d.QueryRow(`SELECT torbox_cleanup_film_keep_hours, torbox_cleanup_series_keep_days,
+		torbox_cleanup_queue_keep_hours, torbox_cleanup_stop_seeding_series FROM configuration`).Scan(&film, &series, &queue, &stop); err != nil {
+		t.Fatal(err)
+	}
+	if film != 12 || series != 14 || queue != 24 || stop != 1 {
+		t.Fatalf("settings = %d %d %d %d", film, series, queue, stop)
+	}
+}
+
+func TestFixtureAdoptedGetsTorboxColumns(t *testing.T) {
+	d, err := Open(context.Background(), copyFixture(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	var film int
+	if err := d.QueryRow(`SELECT torbox_cleanup_film_keep_hours FROM configuration`).Scan(&film); err != nil || film != 12 {
+		t.Fatalf("film keep hours = %d, %v", film, err)
+	}
+}
+
+func TestTorboxCleanupMigrationDown(t *testing.T) {
+	d := migrateTo(t, latestVersion)
+	// Without the column, and after another Up, the foreign row would read as
+	// the addon's: it goes.
+	if _, err := d.Exec(`INSERT INTO torbox_torrents (info_hash, torbox_id, added_by_addon) VALUES ('aa', 7, 1), ('ff', 9, 0)`); err != nil {
+		t.Fatal(err)
+	}
+	p, err := newProvider(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.DownTo(context.Background(), 1); err != nil {
+		t.Fatal(err)
+	}
+	fresh := migrateTo(t, 1)
+	for _, tbl := range []string{"configuration", "torbox_torrents"} {
+		if want, got := schemaDump(t, fresh, tbl), schemaDump(t, d, tbl); want != got {
+			t.Errorf("table %s after Down differs from the baseline\n--- baseline\n%s\n--- after down\n%s", tbl, want, got)
+		}
+	}
+	var hashes string
+	if err := d.QueryRow(`SELECT group_concat(info_hash) FROM torbox_torrents`).Scan(&hashes); err != nil || hashes != "aa" {
+		t.Fatalf("rows after down = %q, %v; want aa", hashes, err)
 	}
 }

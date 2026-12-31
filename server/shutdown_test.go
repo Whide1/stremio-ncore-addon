@@ -115,6 +115,32 @@ func TestShutdownWaitsForSchedulerAndBackgroundBeforeEngine(t *testing.T) {
 	}
 }
 
+func TestShutdownWaitsForTheTorboxWorkBeforeTheDatabase(t *testing.T) {
+	for name, set := range map[string]func(*lifecycle, func() context.Context){
+		"cleanup":        func(l *lifecycle, stop func() context.Context) { l.stopCleanup = stop },
+		"canceled plays": func(l *lifecycle, stop func() context.Context) { l.stopFinisher = stop },
+	} {
+		t.Run(name, func(t *testing.T) {
+			rec := &recorder{}
+			l := testLifecycle(rec)
+			ctx, done := context.WithCancel(context.Background())
+			set(l, func() context.Context {
+				rec.add("stop")
+				go func() { time.Sleep(40 * time.Millisecond); rec.add("returned"); done() }()
+				return ctx
+			})
+			if err := l.shutdown(time.Second); err != nil {
+				t.Fatalf("shutdown: %v", err)
+			}
+			got := rec.list()
+			i, j, k := slices.Index(got, "stop"), slices.Index(got, "returned"), slices.Index(got, "close engine")
+			if i < 0 || j < i || k < j || slices.Index(got, "close db") < j {
+				t.Errorf("steps = %v: it must be stopped, then awaited, before the engine and database close", got)
+			}
+		})
+	}
+}
+
 func TestShutdownReportsStepErrorsAndKeepsGoing(t *testing.T) {
 	rec := &recorder{}
 	l := testLifecycle(rec)

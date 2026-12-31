@@ -17,6 +17,12 @@ const baseConfig = {
   deleteAfterHitnrun: { enabled: false, cron: '0 * * * *' },
   downloadTarget: 'local',
   torboxApiKey: '',
+  torboxCleanup: {
+    filmKeepHours: 12,
+    seriesKeepDays: 14,
+    queueKeepHours: 24,
+    stopSeedingSeries: true,
+  },
 };
 
 function issues(result: { success: boolean; error?: { issues: unknown[] } }) {
@@ -94,5 +100,38 @@ describe('createUserSchema', () => {
     expect(messages).toContain('Username is required');
     expect(messages).toContain('Password is required');
     expect(messages).toContain('At least one resolution is required');
+  });
+});
+
+describe('torboxCleanup', () => {
+  const withCleanup = (patch: object) => ({
+    ...baseConfig,
+    torboxCleanup: { ...baseConfig.torboxCleanup, ...patch },
+  });
+
+  it('is required on create and update', () => {
+    const { torboxCleanup: _, ...without } = baseConfig;
+    expect(createConfigSchema.safeParse(without).success).toBe(false);
+    const { admin: __, ...updateWithout } = without;
+    expect(updateConfigSchema.safeParse(updateWithout).success).toBe(false);
+  });
+
+  it.each([
+    ['filmKeepHours', 5, false],
+    ['filmKeepHours', 6, true],
+    ['filmKeepHours', 720, true],
+    ['filmKeepHours', 721, false],
+    ['filmKeepHours', 1.5, false],
+    ['seriesKeepDays', 0, false],
+    ['seriesKeepDays', 365, true],
+    ['seriesKeepDays', 366, false],
+    ['queueKeepHours', 0, false],
+    ['queueKeepHours', 720, true],
+    ['queueKeepHours', 721, false],
+    ['queueKeepHours', Number.NaN, false],
+  ])('%s = %s is valid: %s', (key, value, valid) => {
+    expect(createConfigSchema.safeParse(withCleanup({ [key]: value })).success).toBe(
+      valid,
+    );
   });
 });

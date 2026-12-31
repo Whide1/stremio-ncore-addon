@@ -97,6 +97,7 @@ func setupBody(mod func(m map[string]any)) string {
 		"deleteAfterHitnrun": map[string]any{"enabled": true, "cron": "0 3 * * *"},
 		"downloadTarget":     "local",
 		"torboxApiKey":       "",
+		"torboxCleanup":      map[string]any{"filmKeepHours": 12, "seriesKeepDays": 14, "queueKeepHours": 24, "stopSeedingSeries": true},
 		"admin": map[string]any{
 			"username": "root", "password": "root-pass",
 			"preferredLanguage": "en", "preferredResolutions": []string{"1080P"},
@@ -155,6 +156,12 @@ func TestSetupFlow(t *testing.T) {
 	}
 }
 
+func cleanup(m map[string]any) map[string]any { return m["torboxCleanup"].(map[string]any) }
+
+func rangeMsg(field string, lo, hi int) string {
+	return fmt.Sprintf("Invalid TorBox cleanup setting torboxCleanup.%s: it must be a whole number from %d to %d.", field, lo, hi)
+}
+
 func TestSetupValidation(t *testing.T) {
 	tests := []struct {
 		name string
@@ -180,6 +187,21 @@ func TestSetupValidation(t *testing.T) {
 		{"invalid key", func(m map[string]any) { m["downloadTarget"] = "torbox"; m["torboxApiKey"] = "bad" }, 400, "Invalid TorBox API key."},
 		{"username taken", func(m map[string]any) { m["admin"].(map[string]any)["username"] = "admin" }, 400, "Username is already taken."},
 		{"malformed", nil, 400, ""},
+		{"film hours 0", func(m map[string]any) { cleanup(m)["filmKeepHours"] = 0 }, 400, rangeMsg("filmKeepHours", 6, 720)},
+		{"film hours 721", func(m map[string]any) { cleanup(m)["filmKeepHours"] = 721 }, 400, rangeMsg("filmKeepHours", 6, 720)},
+		{"film hours 5", func(m map[string]any) { cleanup(m)["filmKeepHours"] = 5 }, 400, rangeMsg("filmKeepHours", 6, 720)},
+		{"film hours 6", func(m map[string]any) { cleanup(m)["filmKeepHours"] = 6 }, 201, ""},
+		{"film hours 720", func(m map[string]any) { cleanup(m)["filmKeepHours"] = 720 }, 201, ""},
+		{"series days 0", func(m map[string]any) { cleanup(m)["seriesKeepDays"] = 0 }, 400, rangeMsg("seriesKeepDays", 1, 365)},
+		{"series days 366", func(m map[string]any) { cleanup(m)["seriesKeepDays"] = 366 }, 400, rangeMsg("seriesKeepDays", 1, 365)},
+		{"series days negative", func(m map[string]any) { cleanup(m)["seriesKeepDays"] = -3 }, 400, rangeMsg("seriesKeepDays", 1, 365)},
+		{"queue hours 0", func(m map[string]any) { cleanup(m)["queueKeepHours"] = 0 }, 400, rangeMsg("queueKeepHours", 1, 720)},
+		{"queue hours 721", func(m map[string]any) { cleanup(m)["queueKeepHours"] = 721 }, 400, rangeMsg("queueKeepHours", 1, 720)},
+		{"cleanup missing", func(m map[string]any) { delete(m, "torboxCleanup") }, 400, rangeMsg("filmKeepHours", 6, 720)},
+		{"cleanup field missing", func(m map[string]any) { delete(cleanup(m), "queueKeepHours") }, 400, rangeMsg("queueKeepHours", 1, 720)},
+		{"cleanup fractional", func(m map[string]any) { cleanup(m)["filmKeepHours"] = 1.5 }, 400, ""},
+		{"cleanup unknown field is ignored, like everywhere else", func(m map[string]any) { cleanup(m)["extra"] = 1 }, 201, ""},
+		{"cleanup off", func(m map[string]any) { cleanup(m)["stopSeedingSeries"] = false }, 201, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -231,8 +253,10 @@ func TestSetupRollsBackOnUserFailure(t *testing.T) {
 	}
 }
 
+const cleanupJSON = `"torboxCleanup":{"filmKeepHours":12,"seriesKeepDays":14,"queueKeepHours":24,"stopSeedingSeries":true}`
+
 func putBody(target, key string) string {
-	return `{"localIp":"10.0.0.9","remoteUrl":"https://x.example","deleteAfterHitnrun":{"enabled":false,"cron":"0 1 * * *"},"downloadTarget":"` + target + `","torboxApiKey":"` + key + `"}`
+	return `{"localIp":"10.0.0.9","remoteUrl":"https://x.example","deleteAfterHitnrun":{"enabled":false,"cron":"0 1 * * *"},"downloadTarget":"` + target + `","torboxApiKey":"` + key + `",` + cleanupJSON + `}`
 }
 
 func TestUpdateKeepsTorboxKey(t *testing.T) {
@@ -308,7 +332,7 @@ func TestOnChangeCalled(t *testing.T) {
 func TestUpdateCallsOnChangeWithUpdatedConfig(t *testing.T) {
 	e := setup(t, dbtest.Fixture(t))
 	admin := e.adminCookie(t, "admin", "admin-pass")
-	body := `{"localIp":"10.0.0.7","remoteUrl":null,"deleteAfterHitnrun":{"enabled":true,"cron":"30 4 * * *"},"downloadTarget":"local","torboxApiKey":""}`
+	body := `{"localIp":"10.0.0.7","remoteUrl":null,"deleteAfterHitnrun":{"enabled":true,"cron":"30 4 * * *"},"downloadTarget":"local","torboxApiKey":"",` + cleanupJSON + `}`
 	expect(t, e.do("PUT", "/api/config", body, admin), 200, "")
 	if len(e.changes) != 1 {
 		t.Fatalf("onChange called %d times, want 1", len(e.changes))
@@ -403,5 +427,54 @@ func TestIssues(t *testing.T) {
 				t.Fatal("validator called without a key")
 			}
 		})
+	}
+}
+
+func TestTorboxCleanupSettingsRoundTrip(t *testing.T) {
+	e := setup(t, dbtest.Memory(t))
+	expect(t, e.do("POST", "/api/config", setupBody(func(m map[string]any) {
+		m["torboxCleanup"] = map[string]any{"filmKeepHours": 7, "seriesKeepDays": 30, "queueKeepHours": 5, "stopSeedingSeries": false}
+	}), ""), 201, "")
+	admin := e.adminCookie(t, "root", "root-pass")
+	get := func() TorboxCleanup {
+		w := e.do("GET", "/api/config", "", admin)
+		expect(t, w, 200, "")
+		var c Config
+		if err := json.Unmarshal(w.Body.Bytes(), &c); err != nil {
+			t.Fatal(err)
+		}
+		return c.TorboxCleanup
+	}
+	if got, want := get(), (TorboxCleanup{FilmKeepHours: 7, SeriesKeepDays: 30, QueueKeepHours: 5}); got != want {
+		t.Fatalf("after setup = %+v, want %+v", got, want)
+	}
+	body := `{"localIp":"10.0.0.9","remoteUrl":"","deleteAfterHitnrun":{"enabled":true,"cron":"0 1 * * *"},"downloadTarget":"local","torboxApiKey":"",` +
+		`"torboxCleanup":{"filmKeepHours":48,"seriesKeepDays":2,"queueKeepHours":720,"stopSeedingSeries":true}}`
+	expect(t, e.do("PUT", "/api/config", body, admin), 200, "")
+	if got, want := get(), (TorboxCleanup{FilmKeepHours: 48, SeriesKeepDays: 2, QueueKeepHours: 720, StopSeedingSeries: true}); got != want {
+		t.Fatalf("after update = %+v, want %+v", got, want)
+	}
+	if last := e.changes[len(e.changes)-1]; last.TorboxCleanup.FilmKeepHours != 48 {
+		t.Fatalf("onChange got %+v", last.TorboxCleanup)
+	}
+	// A rejected update changes nothing.
+	bad := strings.Replace(body, `"queueKeepHours":720`, `"queueKeepHours":721`, 1)
+	expect(t, e.do("PUT", "/api/config", bad, admin), 400, rangeMsg("queueKeepHours", 1, 720))
+	if got := get(); got.QueueKeepHours != 720 {
+		t.Fatalf("rejected update changed the settings: %+v", got)
+	}
+	noCleanup := `{"localIp":"10.0.0.9","remoteUrl":"","deleteAfterHitnrun":{"enabled":true,"cron":"0 1 * * *"},"downloadTarget":"local","torboxApiKey":""}`
+	expect(t, e.do("PUT", "/api/config", noCleanup, admin), 400, rangeMsg("filmKeepHours", 6, 720))
+}
+
+func TestFixtureConfigHasCleanupDefaults(t *testing.T) {
+	e := setup(t, dbtest.Fixture(t))
+	w := e.do("GET", "/api/config", "", aliceToken)
+	var c Config
+	if err := json.Unmarshal(w.Body.Bytes(), &c); err != nil {
+		t.Fatal(err)
+	}
+	if c.TorboxCleanup != DefaultTorboxCleanup {
+		t.Fatalf("cleanup = %+v, want the defaults %+v", c.TorboxCleanup, DefaultTorboxCleanup)
 	}
 }

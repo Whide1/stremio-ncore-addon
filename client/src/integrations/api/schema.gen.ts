@@ -242,6 +242,18 @@ export interface components {
             downloadTarget: components["schemas"]["DownloadTarget"];
             localUrl: string;
             hasTorboxApiKey: boolean;
+            torboxCleanup: components["schemas"]["TorboxCleanup"];
+        };
+        /** @description How the cleanup of the TorBox account behaves. It runs when the target is torbox and deleteAfterHitnrun is enabled. The 24 hour minimum age of a torrent and "nCore lists it as done" are fixed and not settings. */
+        TorboxCleanup: {
+            /** @description A film past its hit'n'run is deleted once nobody requested it for this many hours. Default 12. At least 6, because the addon does not see that a film is still playing. */
+            filmKeepHours: number;
+            /** @description A series past its hit'n'run is deleted once nobody requested any episode for this many days. Default 14. */
+            seriesKeepDays: number;
+            /** @description A queued torrent nobody requested for this many hours is removed from the queue. Default 24. */
+            queueKeepHours: number;
+            /** @description Stop seeding a series past its hit'n'run, which frees its slot and keeps its files. Default true. */
+            stopSeedingSeries: boolean;
         };
         DeleteAfterHitnrun: {
             enabled: boolean;
@@ -255,6 +267,7 @@ export interface components {
             downloadTarget: components["schemas"]["DownloadTarget"];
             /** @description Empty means no new key (on update, the stored key is kept). */
             torboxApiKey: string;
+            torboxCleanup: components["schemas"]["TorboxCleanup"];
         };
         CreateConfigRequest: {
             localIp: string;
@@ -264,6 +277,7 @@ export interface components {
             downloadTarget: components["schemas"]["DownloadTarget"];
             /** @description Required (non-empty) when downloadTarget is torbox. */
             torboxApiKey: string;
+            torboxCleanup: components["schemas"]["TorboxCleanup"];
             admin: components["schemas"]["CreateUserRequest"];
         };
         CreateUserRequest: {
@@ -312,6 +326,15 @@ export interface components {
              * @enum {string}
              */
             source?: "local" | "torbox";
+            /**
+             * @description TorBox mode only. Where the torrent is on TorBox.
+             * @enum {string}
+             */
+            state?: "downloading" | "queued" | "seeding" | "finished" | "failed";
+            /** @description TorBox mode only. The IMDb id last played, with :season:episode for a series. Absent when nobody played it. */
+            lastVideoId?: string;
+            /** @description TorBox mode only. When anybody last requested the torrent, in milliseconds since the epoch. Absent when nobody did since it was added. */
+            lastPlayedAt?: number;
         };
         UnnecessaryTorrent: {
             infoHash: string;
@@ -330,6 +353,15 @@ export interface components {
     responses: {
         /** @description The error message as plain text. Status-only errors have an empty body. */
         TextError: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "text/plain": components["schemas"]["Error"];
+            };
+        };
+        /** @description TorBox mode only: TorBox refused the call or could not be reached. The error message as plain text. */
+        TorboxError: {
             headers: {
                 [name: string]: unknown;
             };
@@ -711,7 +743,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The torrents in the local client, or on TorBox in TorBox mode. */
+            /** @description The torrents in the local client, or on TorBox in TorBox mode. In TorBox mode only the torrents the addon added are listed, queued ones included (state queued). */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -723,6 +755,7 @@ export interface operations {
             401: components["responses"]["TextError"];
             403: components["responses"]["TextError"];
             500: components["responses"]["TextError"];
+            502: components["responses"]["TorboxError"];
         };
     };
     listUnnecessaryTorrents: {
@@ -734,7 +767,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Torrents the cleanup may delete. Always empty in TorBox mode. */
+            /** @description Torrents the cleanup may delete now. In TorBox mode this asks nCore for the hit'n'run page and lists what the cleanup would delete, queued torrents included, but changes nothing. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -746,6 +779,7 @@ export interface operations {
             401: components["responses"]["TextError"];
             403: components["responses"]["TextError"];
             500: components["responses"]["TextError"];
+            502: components["responses"]["TorboxError"];
         };
     };
     deleteUnnecessaryTorrents: {
@@ -757,7 +791,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description What the cleanup deleted and what it failed to delete. */
+            /** @description What the cleanup deleted and what it failed to delete. In TorBox mode it deletes by the same rules as the cleanup, without stopping seeding. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -769,6 +803,7 @@ export interface operations {
             401: components["responses"]["TextError"];
             403: components["responses"]["TextError"];
             500: components["responses"]["TextError"];
+            502: components["responses"]["TorboxError"];
         };
     };
     deleteTorrent: {
@@ -782,7 +817,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The torrent and its files were deleted. */
+            /** @description The torrent and its files were deleted. In TorBox mode this is immediate and ignores the seeding rules, so it can cause a hit'n'run; a queue entry is removed from the queue. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -793,7 +828,17 @@ export interface operations {
             };
             401: components["responses"]["TextError"];
             403: components["responses"]["TextError"];
+            /** @description TorBox mode only: the addon did not add this torrent (or it is not on TorBox). Nothing was deleted. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["Error"];
+                };
+            };
             500: components["responses"]["TextError"];
+            502: components["responses"]["TorboxError"];
         };
     };
 }

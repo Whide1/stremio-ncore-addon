@@ -44,6 +44,17 @@ type PlayDeps struct {
 	// Torbox and TorboxClient serve the download target "torbox".
 	Torbox       TorboxPlayer
 	TorboxClient *torbox.Client
+	// OnQueued, when set, is told the info hash of a torrent the user wants to
+	// play but that waits in TorBox's queue, and when the user asked for it. It
+	// is called again for every such request, on the request's goroutine or on
+	// one of Finisher's, so it must return at once.
+	OnQueued func(infoHash string, requested time.Time)
+	// OnUnfinished, when set, is told the info hash of a torrent somebody wants
+	// to play but that TorBox has not finished. It must return at once.
+	OnUnfinished func(infoHash string)
+	// Finisher finishes canceled clicks. Whoever passes one stops it; without
+	// one, such work ends with the process.
+	Finisher *Finisher
 	// Stopping is canceled when the server shuts down: GET requests (streams
 	// and the adds or TorBox uploads they wait for) end then, so the HTTP
 	// servers can drain. Nil never cancels.
@@ -51,13 +62,17 @@ type PlayDeps struct {
 }
 
 type player struct {
-	deps PlayDeps
+	deps  PlayDeps
+	guard *clickGuard
 	// open returns a reader of f bound to ctx. Tests wrap it.
 	open func(ctx context.Context, f torrentengine.File) io.ReadSeekCloser
 }
 
 func newPlayer(d PlayDeps) *player {
-	return &player{deps: d, open: func(ctx context.Context, f torrentengine.File) io.ReadSeekCloser {
+	if d.Finisher == nil {
+		d.Finisher = NewFinisher()
+	}
+	return &player{deps: d, guard: newClickGuard(), open: func(ctx context.Context, f torrentengine.File) io.ReadSeekCloser {
 		return f.NewReader(ctx)
 	}}
 }

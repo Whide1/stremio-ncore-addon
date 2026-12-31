@@ -16,14 +16,18 @@ type Store struct {
 }
 
 const selectConfig = `SELECT id, local_ip, remote_url, delete_after_hitnrun, delete_after_hitnrun_cron,
-	download_target, torbox_api_key IS NOT NULL AND torbox_api_key != '' FROM configuration ORDER BY id LIMIT 1`
+	download_target, torbox_api_key IS NOT NULL AND torbox_api_key != '',
+	torbox_cleanup_film_keep_hours, torbox_cleanup_series_keep_days, torbox_cleanup_queue_keep_hours,
+	torbox_cleanup_stop_seeding_series FROM configuration ORDER BY id LIMIT 1`
 
 // Get returns nil, nil when there is no configuration row.
 func (s *Store) Get(ctx context.Context) (*Config, error) {
 	var c Config
 	var remote sql.NullString
 	err := s.DB.QueryRowContext(ctx, selectConfig).Scan(&c.ID, &c.LocalIP, &remote,
-		&c.DeleteAfterHitnrun, &c.DeleteAfterHitnrunCron, &c.DownloadTarget, &c.HasTorboxAPIKey)
+		&c.DeleteAfterHitnrun, &c.DeleteAfterHitnrunCron, &c.DownloadTarget, &c.HasTorboxAPIKey,
+		&c.TorboxCleanup.FilmKeepHours, &c.TorboxCleanup.SeriesKeepDays, &c.TorboxCleanup.QueueKeepHours,
+		&c.TorboxCleanup.StopSeedingSeries)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -73,10 +77,14 @@ func (s *Store) Setup(ctx context.Context, req SetupRequest) error {
 		return ErrAlreadyConfigured
 	}
 	_, err = tx.ExecContext(ctx,
-		`INSERT INTO configuration (local_ip, remote_url, delete_after_hitnrun, delete_after_hitnrun_cron, download_target, torbox_api_key)
-		 VALUES (?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO configuration (local_ip, remote_url, delete_after_hitnrun, delete_after_hitnrun_cron, download_target, torbox_api_key,
+		 torbox_cleanup_film_keep_hours, torbox_cleanup_series_keep_days, torbox_cleanup_queue_keep_hours,
+		 torbox_cleanup_stop_seeding_series)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		req.LocalIP, nullable(req.RemoteURL), req.DeleteAfterHitnrun.Enabled, req.DeleteAfterHitnrun.Cron,
-		req.DownloadTarget, nullable(req.TorboxAPIKey))
+		req.DownloadTarget, nullable(req.TorboxAPIKey),
+		req.TorboxCleanup.FilmKeepHours, req.TorboxCleanup.SeriesKeepDays, req.TorboxCleanup.QueueKeepHours,
+		req.TorboxCleanup.StopSeedingSeries)
 	if err != nil {
 		return err
 	}
@@ -90,10 +98,14 @@ func (s *Store) Setup(ctx context.Context, req SetupRequest) error {
 func (s *Store) Update(ctx context.Context, req UpdateRequest) (*Config, error) {
 	_, err := s.DB.ExecContext(ctx,
 		`UPDATE configuration SET local_ip = ?, remote_url = ?, delete_after_hitnrun = ?,
-		 delete_after_hitnrun_cron = ?, download_target = ?, torbox_api_key = COALESCE(?, torbox_api_key)
+		 delete_after_hitnrun_cron = ?, download_target = ?, torbox_api_key = COALESCE(?, torbox_api_key),
+		 torbox_cleanup_film_keep_hours = ?, torbox_cleanup_series_keep_days = ?,
+		 torbox_cleanup_queue_keep_hours = ?, torbox_cleanup_stop_seeding_series = ?
 		 WHERE id = 1`,
 		req.LocalIP, nullable(req.RemoteURL), req.DeleteAfterHitnrun.Enabled, req.DeleteAfterHitnrun.Cron,
-		req.DownloadTarget, nullable(req.TorboxAPIKey))
+		req.DownloadTarget, nullable(req.TorboxAPIKey),
+		req.TorboxCleanup.FilmKeepHours, req.TorboxCleanup.SeriesKeepDays, req.TorboxCleanup.QueueKeepHours,
+		req.TorboxCleanup.StopSeedingSeries)
 	if err != nil {
 		return nil, err
 	}

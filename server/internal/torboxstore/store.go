@@ -30,9 +30,26 @@ import (
 // one caller giving up does not fail the others.
 const ensureTimeout = 2 * time.Minute
 
-// duplicateDownload matches TorBox's ways of saying the torrent is already
-// on the account.
-var duplicateDownload = regexp.MustCompile(`(?i)exist|duplicate`)
+// Result is where Ensure found or put a torrent. The zero Result means it is
+// not on the TorBox account.
+type Result struct {
+	// Torrent is the active torrent, nil when it is queued or missing.
+	Torrent *torbox.Torrent
+	// QueuedID is the queue entry of a torrent that waits for a free slot,
+	// else 0. It is not a torrent id.
+	QueuedID int64
+}
+
+// Missing reports that the torrent is not on the TorBox account.
+func (r Result) Missing() bool { return r.Torrent == nil && r.QueuedID == 0 }
+
+// torrentID is the id for the mapping row: 0 until TorBox starts the torrent.
+func (r Result) torrentID() int64 {
+	if r.Torrent == nil {
+		return 0
+	}
+	return r.Torrent.ID
+}
 
 // Store manages the torrents added to TorBox.
 type Store struct {
@@ -40,17 +57,52 @@ type Store struct {
 	Torbox *torbox.Client
 	Config *config.Store
 	Ncore  torrentstore.NcoreSource
+	// Now defaults to time.Now. The cleanup and the row times use it.
+	Now func() time.Time
+
+	// Hitnrun is nCore's hit'n'run page, for the cleanup.
+	Hitnrun HitnrunSource
+
+	// cleanMu serialises everything that stops or deletes torrents, and
+	// guards idHash and idFailed.
+	cleanMu sync.Mutex
+	// idHash remembers the info hash of each nCore id looked up, "" when nCore
+	// no longer has the torrent, so that each is fetched once per process.
+	idHash map[string]string
+	// idFailed counts the failed lookups of the other ids.
+	idFailed map[string]int
+	// beforeStep is a test seam: it runs before the guard of each cleanup step.
+	beforeStep func(key string)
+
+	lostMu sync.Mutex
+	// lost holds the queued torrents that are on the account no more, by info
+	// hash (lowercase), since the first run that missed them.
+	lost map[string]sighting
 
 	mu sync.Mutex
-	// pending holds the Ensure running for an info hash, shared by
-	// concurrent callers so a torrent is uploaded once.
-	pending map[string]*ensureCall
+	// pending holds the running Ensures, shared by concurrent callers so a
+	// torrent is uploaded once.
+	pending map[ensureKey]*ensureCall
+}
+
+// ensureKey keeps lookups and uploads apart: a caller that may upload must not
+// end up with the "missing" of a lookup.
+type ensureKey struct {
+	infoHash    string
+	allowUpload bool
 }
 
 type ensureCall struct {
 	done chan struct{}
-	t    *torbox.Torrent
+	res  Result
 	err  error
+}
+
+func (s *Store) nowFn() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
 }
 
 // APIKey returns the stored TorBox key, or a 500 when none is configured.
@@ -66,30 +118,31 @@ func (s *Store) APIKey(ctx context.Context) (string, error) {
 	return key, nil
 }
 
-// Ensure returns the TorBox torrent for infoHash, uploading the .torrent of
-// nCore torrent sourceID first when TorBox does not have it (the mapping row
-// is missing, or TorBox no longer knows the mapped id). Concurrent calls for
-// the same hash share one run.
-func (s *Store) Ensure(ctx context.Context, infoHash, sourceID string) (*torbox.Torrent, error) {
+// Ensure returns where the torrent infoHash is on TorBox. When TorBox does not
+// have it and allowUpload is set, it first uploads the .torrent of nCore
+// torrent sourceID, so the result is then never Missing. Without allowUpload it
+// only looks. Concurrent calls for the same hash and allowUpload share one run.
+func (s *Store) Ensure(ctx context.Context, infoHash, sourceID string, allowUpload bool) (Result, error) {
 	infoHash = strings.ToLower(infoHash)
+	k := ensureKey{infoHash, allowUpload}
 	s.mu.Lock()
 	if s.pending == nil {
-		s.pending = map[string]*ensureCall{}
+		s.pending = map[ensureKey]*ensureCall{}
 	}
-	c, joined := s.pending[infoHash]
+	c, joined := s.pending[k]
 	if !joined {
 		c = &ensureCall{done: make(chan struct{})}
-		s.pending[infoHash] = c
+		s.pending[k] = c
 		go func() {
 			// Runs last: whatever happens, the callers get a result and
 			// later calls start afresh.
 			defer func() {
 				if r := recover(); r != nil {
-					c.t, c.err = nil, fmt.Errorf("internal error: %v", r)
+					c.res, c.err = Result{}, fmt.Errorf("internal error: %v", r)
 					slog.ErrorContext(ctx, "Getting torrent onto TorBox panicked", "info_hash", infoHash, "error", c.err)
 				}
 				s.mu.Lock()
-				delete(s.pending, infoHash)
+				delete(s.pending, k)
 				s.mu.Unlock()
 				close(c.done)
 			}()
@@ -100,7 +153,8 @@ func (s *Store) Ensure(ctx context.Context, infoHash, sourceID string) (*torbox.
 			rctx, span := telemetry.Start(rctx, "torbox.ensure")
 			defer span.End() // also when resolve panics
 			span.Set(telemetry.Bool("uploaded", false))
-			c.t, c.err = s.resolve(rctx, infoHash, sourceID)
+			c.res, c.err = s.resolve(rctx, infoHash, sourceID, allowUpload)
+			span.Set(telemetry.Bool("queued", c.res.QueuedID != 0))
 			if c.err != nil {
 				span.Fail()
 			}
@@ -112,160 +166,430 @@ func (s *Store) Ensure(ctx context.Context, infoHash, sourceID string) (*torbox.
 	select {
 	case <-c.done:
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return Result{}, ctx.Err()
 	}
 	if c.err != nil {
-		return nil, c.err
+		return Result{}, c.err
 	}
-	// Each caller gets its own copy: the handler must not share state.
-	t := *c.t
-	t.Files = slices.Clone(c.t.Files)
-	return &t, nil
+	res := c.res
+	if res.Torrent != nil {
+		// Each caller gets its own copy: the handler must not share state.
+		t := *res.Torrent
+		t.Files = slices.Clone(t.Files)
+		res.Torrent = &t
+	}
+	return res, nil
 }
 
-func (s *Store) resolve(ctx context.Context, infoHash, sourceID string) (*torbox.Torrent, error) {
+// owner is torbox_torrents.added_by_addon.
+type owner int
+
+const (
+	// foreign: the torrent was on the account already.
+	foreign owner = iota
+	// ours: the addon added the torrent. Only such torrents are ever stopped or
+	// deleted.
+	ours
+	// unsettled: a row of a release that did not tell the two apart.
+	unsettled
+)
+
+// adoptedBefore is how much older than its row a torrent may be on TorBox and
+// still be the addon's. The old release wrote the row right after the upload,
+// so this only has to cover a slow upload and clocks that differ.
+const adoptedBefore = 10 * time.Minute
+
+// ownerByTime settles an unsettled row, written at rowCreated (ms), by TorBox's
+// created_at of its torrent or queue entry. That release also wrote rows for
+// torrents that were on the account already: those are older than their row.
+// Without a time to tell, the torrent is not the addon's.
+func ownerByTime(rowCreated int64, onTorbox time.Time) owner {
+	if rowCreated <= 0 || onTorbox.IsZero() || onTorbox.UnixMilli() < rowCreated-adoptedBefore.Milliseconds() {
+		return foreign
+	}
+	return ours
+}
+
+// settleOwner stores what ownerByTime found, unless the row changed since it was
+// read.
+func (s *Store) settleOwner(ctx context.Context, infoHash string, id, created int64, o owner) error {
+	if _, err := s.DB.ExecContext(ctx, `UPDATE torbox_torrents SET added_by_addon = ?
+		WHERE info_hash = ? AND torbox_id = ? AND CAST(created_at AS INTEGER) = ? AND added_by_addon = ?`,
+		o, infoHash, id, created, unsettled); err != nil {
+		return fmt.Errorf("storing who added %s to TorBox: %w", infoHash, err)
+	}
+	return nil
+}
+
+// mapping is the torbox_torrents row of an info hash.
+type mapping struct {
+	exists bool
+	// id is the TorBox torrent id, 0 while it is not known (queued).
+	id int64
+	// created is created_at in ms.
+	created int64
+	owner   owner
+}
+
+func (s *Store) readMapping(ctx context.Context, infoHash string) (mapping, error) {
+	m := mapping{exists: true}
+	err := s.DB.QueryRowContext(ctx, `SELECT torbox_id, CAST(created_at AS INTEGER), added_by_addon FROM torbox_torrents WHERE info_hash = ?`, infoHash).Scan(&m.id, &m.created, &m.owner)
+	if errors.Is(err, sql.ErrNoRows) {
+		return mapping{}, nil
+	}
+	if err != nil {
+		return mapping{}, fmt.Errorf("reading TorBox mapping of %s: %w", infoHash, err)
+	}
+	return m, nil
+}
+
+func (s *Store) resolve(ctx context.Context, infoHash, sourceID string, allowUpload bool) (Result, error) {
 	key, err := s.APIKey(ctx)
 	if err != nil {
-		return nil, err
+		return Result{}, err
 	}
 
-	var mapped int64
-	err = s.DB.QueryRowContext(ctx, `SELECT torbox_id FROM torbox_torrents WHERE info_hash = ?`, infoHash).Scan(&mapped)
-	switch {
-	case err == nil:
-		t, err := s.Torbox.GetTorrent(ctx, key, mapped)
+	// A row says that the addon may manage the torrent, or that it was found on
+	// the account (see owner). Its id is 0 while TorBox has not
+	// told the real one, because the torrent was queued.
+	m, err := s.readMapping(ctx, infoHash)
+	if err != nil {
+		return Result{}, err
+	}
+	if m.id > 0 {
+		t, err := s.Torbox.GetTorrent(ctx, key, m.id)
 		if err != nil {
-			return nil, err
+			return Result{}, err
 		}
 		if t != nil {
-			return t, nil
+			return Result{Torrent: t}, nil
 		}
-		slog.InfoContext(ctx, fmt.Sprintf("TorBox torrent %d for %s no longer exists, re-uploading", mapped, infoHash))
-	case !errors.Is(err, sql.ErrNoRows):
-		return nil, fmt.Errorf("reading TorBox mapping of %s: %w", infoHash, err)
 	}
 
+	// Before any upload, so a torrent somebody else put on the account is
+	// never taken for the addon's own.
+	res, err := s.find(ctx, key, infoHash)
+	if err != nil {
+		return Result{}, err
+	}
+	if !res.Missing() {
+		switch {
+		case m.exists:
+			s.sighted(infoHash)
+			if res.torrentID() != m.id {
+				// Before the row's time is set to now. A row with an id is about a
+				// copy that is gone, whose owner no longer matters.
+				if m.owner == unsettled && m.id == 0 {
+					if err := s.settleOwner(ctx, infoHash, m.id, m.created, ownerByTime(m.created, res.Torrent.CreatedAt)); err != nil {
+						return Result{}, err
+					}
+				}
+				if err := s.relink(ctx, infoHash, m.id, m.created, res.torrentID()); err != nil {
+					return Result{}, err
+				}
+			}
+		case allowUpload:
+			// Played, but not the addon's: remembered as such. A lookup writes
+			// nothing.
+			if err := s.rememberForeign(ctx, infoHash, res.torrentID()); err != nil {
+				return Result{}, err
+			}
+		}
+		return res, nil
+	}
+	if !allowUpload {
+		return Result{}, nil
+	}
+	if m.id > 0 {
+		slog.InfoContext(ctx, fmt.Sprintf("TorBox torrent %d for %s no longer exists, re-uploading", m.id, infoHash))
+	}
 	telemetry.SpanFrom(ctx).Set(telemetry.Bool("uploaded", true))
-	id, err := s.upload(ctx, key, infoHash, sourceID)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := s.DB.ExecContext(ctx, `INSERT INTO torbox_torrents (info_hash, torbox_id) VALUES (?, ?)
-		ON CONFLICT (info_hash) DO UPDATE SET torbox_id = excluded.torbox_id`, infoHash, id); err != nil {
-		return nil, fmt.Errorf("storing TorBox mapping of %s: %w", infoHash, err)
-	}
-
-	t, err := s.Torbox.GetTorrent(ctx, key, id)
-	if err != nil {
-		return nil, err
-	}
-	if t == nil {
-		return nil, httpx.Errorf(http.StatusBadGateway, "TorBox torrent %d for %s could not be found", id, infoHash)
-	}
-	return t, nil
+	return s.upload(ctx, key, infoHash, sourceID, m)
 }
 
-// upload adds the nCore torrent to TorBox and returns its TorBox id. When
-// TorBox says it already has it, the existing torrent's id is returned.
-func (s *Store) upload(ctx context.Context, key, infoHash, sourceID string) (int64, error) {
+// find looks infoHash up among the account's active torrents and in its queue,
+// both at once. An odd answer of either is an error, never "not there".
+func (s *Store) find(ctx context.Context, key, infoHash string) (Result, error) {
+	var (
+		wg      sync.WaitGroup
+		all     []torbox.Torrent
+		queued  []torbox.Queued
+		errList error
+		errQ    error
+	)
+	wg.Go(func() { all, errList = s.Torbox.ListAll(ctx, key) })
+	wg.Go(func() { queued, errQ = s.Torbox.ListQueued(ctx, key) })
+	wg.Wait()
+	if err := cmp.Or(errList, errQ); err != nil {
+		return Result{}, err
+	}
+	for _, t := range all {
+		if strings.EqualFold(t.Hash, infoHash) {
+			t := t
+			return Result{Torrent: &t}, nil
+		}
+	}
+	for _, q := range queued {
+		if strings.EqualFold(q.Hash, infoHash) {
+			return Result{QueuedID: q.ID}, nil
+		}
+	}
+	return Result{}, nil
+}
+
+var numericRe = regexp.MustCompile(`^[0-9]+$`)
+
+// nullableNcoreID is the nCore id as stored: NULL unless it is a number. The
+// id decides which hit'n'run row allows a delete, and a play request's id is
+// only the caller's word: store it only once the .torrent's hash matched.
+func nullableNcoreID(id string) any {
+	if numericRe.MatchString(id) {
+		return id
+	}
+	return nil
+}
+
+// rememberForeign records a torrent that was already on the account as not
+// added by the addon. A row that exists is left as it is.
+func (s *Store) rememberForeign(ctx context.Context, infoHash string, id int64) error {
+	if _, err := s.DB.ExecContext(ctx, `INSERT INTO torbox_torrents (info_hash, torbox_id, created_at, added_by_addon)
+		VALUES (?, ?, ?, 0) ON CONFLICT (info_hash) DO NOTHING`, infoHash, id, s.nowFn().UnixMilli()); err != nil {
+		return fmt.Errorf("storing TorBox mapping of %s: %w", infoHash, err)
+	}
+	return nil
+}
+
+// relink points a row at the copy of the torrent that is on the account now,
+// under another id than the row's (oldID, created). A row without an id is of a
+// queued torrent that TorBox has started: it keeps its owner. A row with an id
+// is about a copy that is gone, so somebody else added this one and the addon
+// gives it up. Either way it is a new torrent: its age counts from now, and
+// nothing is known about its seeding. A row that changed since it was read is
+// left alone.
+func (s *Store) relink(ctx context.Context, infoHash string, oldID, created, id int64) error {
+	if _, err := s.DB.ExecContext(ctx, `UPDATE torbox_torrents SET torbox_id = ?, created_at = ?, seed_done_at = NULL,
+			added_by_addon = CASE WHEN torbox_id = 0 THEN added_by_addon ELSE 0 END
+		WHERE info_hash = ? AND torbox_id = ? AND CAST(created_at AS INTEGER) = ?`,
+		id, s.nowFn().UnixMilli(), infoHash, oldID, created); err != nil {
+		return fmt.Errorf("storing TorBox mapping of %s: %w", infoHash, err)
+	}
+	return nil
+}
+
+// claim records, before the upload, that the addon is adding infoHash, so that
+// an upload whose answer is lost still counts as the addon's. It resets what
+// belonged to an earlier copy of the torrent on TorBox.
+func (s *Store) claim(ctx context.Context, infoHash, sourceID string) error {
+	if _, err := s.DB.ExecContext(ctx, `INSERT INTO torbox_torrents (info_hash, torbox_id, created_at, ncore_id, added_by_addon)
+		VALUES (?, 0, ?, ?, 1)
+		ON CONFLICT (info_hash) DO UPDATE SET torbox_id = 0, created_at = excluded.created_at, seed_done_at = NULL,
+			added_by_addon = 1, ncore_id = COALESCE(excluded.ncore_id, ncore_id)`,
+		infoHash, s.nowFn().UnixMilli(), nullableNcoreID(sourceID)); err != nil {
+		return fmt.Errorf("storing TorBox mapping of %s: %w", infoHash, err)
+	}
+	return nil
+}
+
+// unclaim undoes claim after TorBox refused the upload: the torrent is known
+// not to be on the account because of it.
+func (s *Store) unclaim(ctx context.Context, infoHash string, prev mapping) {
+	var err error
+	if prev.exists {
+		_, err = s.DB.ExecContext(ctx, `UPDATE torbox_torrents SET torbox_id = ?, added_by_addon = ? WHERE info_hash = ? AND torbox_id = 0`,
+			prev.id, prev.owner, infoHash)
+	} else {
+		_, err = s.DB.ExecContext(ctx, `DELETE FROM torbox_torrents WHERE info_hash = ? AND torbox_id = 0`, infoHash)
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "Could not undo the TorBox mapping of a refused upload", "info_hash", infoHash, "error", err)
+	}
+}
+
+// setOwner changes who added the torrent.
+func (s *Store) setOwner(ctx context.Context, infoHash string, o owner) error {
+	if _, err := s.DB.ExecContext(ctx, `UPDATE torbox_torrents SET added_by_addon = ? WHERE info_hash = ?`, o, infoHash); err != nil {
+		return fmt.Errorf("storing TorBox mapping of %s: %w", infoHash, err)
+	}
+	return nil
+}
+
+// setTorboxID stores the TorBox id of the row, 0 meaning not known yet.
+func (s *Store) setTorboxID(ctx context.Context, infoHash string, id int64) error {
+	if _, err := s.DB.ExecContext(ctx, `UPDATE torbox_torrents SET torbox_id = ? WHERE info_hash = ?`, id, infoHash); err != nil {
+		return fmt.Errorf("storing TorBox mapping of %s: %w", infoHash, err)
+	}
+	return nil
+}
+
+// upload adds the nCore torrent to TorBox. prev is the row from before. When
+// TorBox says it already has the torrent, that one is returned and it is
+// not the addon's, unless it can be an earlier upload whose id never arrived.
+func (s *Store) upload(ctx context.Context, key, infoHash, sourceID string, prev mapping) (Result, error) {
 	url, err := s.Ncore.TorrentURLByID(ctx, sourceID)
 	if err != nil {
-		return 0, err
+		return Result{}, err
 	}
 	file, details, err := s.Ncore.Download(ctx, url)
 	if err != nil {
-		return 0, err
+		return Result{}, err
 	}
 	if !strings.EqualFold(details.InfoHash, infoHash) {
-		return 0, fmt.Errorf("nCore torrent %s has info hash %s, expected %s", sourceID, details.InfoHash, infoHash)
+		return Result{}, fmt.Errorf("nCore torrent %s has info hash %s, expected %s", sourceID, details.InfoHash, infoHash)
 	}
-	id, _, err := s.Torbox.CreateTorrent(ctx, key, file, details.Name)
-	if err == nil {
-		slog.InfoContext(ctx, fmt.Sprintf("Added torrent \"%s\" to TorBox (%d)", details.Name, id))
-		return id, nil
+	// Before the upload: whatever happens to the answer, TorBox may have it.
+	if err := s.claim(ctx, infoHash, sourceID); err != nil {
+		return Result{}, err
 	}
-	if !duplicateDownload.MatchString(err.Error()) {
-		return 0, err
+	created, err := s.Torbox.CreateTorrent(ctx, key, file, details.Name)
+	if err != nil {
+		if !torbox.IsDuplicate(err) {
+			if torbox.Refused(err) {
+				s.unclaim(ctx, infoHash, prev)
+			}
+			return Result{}, err
+		}
+		// Somebody else added it in the meantime. A row with an id is about a
+		// copy that was gone before the upload.
+		who := foreign
+		if prev.owner == ours && prev.id == 0 {
+			who = ours
+		}
+		if err := s.setOwner(ctx, infoHash, who); err != nil {
+			return Result{}, err
+		}
+		res, findErr := s.find(ctx, key, infoHash)
+		if findErr != nil {
+			return Result{}, findErr
+		}
+		if res.Missing() {
+			s.unclaim(ctx, infoHash, prev)
+			return Result{}, err
+		}
+		slog.InfoContext(ctx, fmt.Sprintf("Torrent %s already exists on TorBox (%d, queue entry %d)", infoHash, res.torrentID(), res.QueuedID))
+		return res, s.setTorboxID(ctx, infoHash, res.torrentID())
 	}
-	existing, findErr := s.Torbox.FindTorrentByHash(ctx, key, infoHash)
-	if findErr != nil {
-		return 0, findErr
+
+	// Stored before anything else can fail: from here on TorBox has it.
+	if err := s.setTorboxID(ctx, infoHash, created.TorrentID); err != nil {
+		return Result{}, err
 	}
-	if existing == nil {
-		return 0, err
+	if created.TorrentID > 0 {
+		slog.InfoContext(ctx, fmt.Sprintf("Added torrent \"%s\" to TorBox (%d)", details.Name, created.TorrentID))
+		t, err := s.Torbox.GetTorrent(ctx, key, created.TorrentID)
+		if err != nil {
+			return Result{}, err
+		}
+		if t == nil {
+			return Result{}, httpx.Errorf(http.StatusBadGateway, "TorBox torrent %d for %s could not be found", created.TorrentID, infoHash)
+		}
+		return Result{Torrent: t}, nil
 	}
-	slog.InfoContext(ctx, fmt.Sprintf("Torrent %s already exists on TorBox (%d)", infoHash, existing.ID))
-	return existing.ID, nil
+
+	slog.InfoContext(ctx, fmt.Sprintf("TorBox queued torrent \"%s\": no free slot", details.Name))
+	if created.QueuedID > 0 {
+		return Result{QueuedID: created.QueuedID}, nil
+	}
+	res, err := s.find(ctx, key, infoHash)
+	if err != nil {
+		return Result{}, err
+	}
+	if res.Missing() {
+		return Result{}, httpx.Errorf(http.StatusBadGateway, "TorBox accepted %s, but it is neither active nor queued", infoHash)
+	}
+	if res.Torrent != nil { // started in the meantime
+		return res, s.setTorboxID(ctx, infoHash, res.Torrent.ID)
+	}
+	return res, nil
 }
 
-// Stats lists the TorBox torrents the addon added, shaped like the local
-// torrents' stats (getStoreStats): most recently added first, no viewers.
+// SetLastVideo records the video (IMDb id, with :season:episode for a series)
+// that was last played from the torrent, and that it was played now. The
+// cleanup tells films from series by it. An empty id keeps the stored one.
+func (s *Store) SetLastVideo(ctx context.Context, infoHash, videoID string) error {
+	if _, err := s.DB.ExecContext(ctx, `UPDATE torbox_torrents SET last_video_id = COALESCE(NULLIF(?, ''), last_video_id), last_played_at = ? WHERE info_hash = ?`,
+		videoID, s.nowFn().UnixMilli(), strings.ToLower(infoHash)); err != nil {
+		return fmt.Errorf("storing the last played video of %s: %w", infoHash, err)
+	}
+	return nil
+}
+
+// failedState matches the download states of a torrent TorBox gave up on.
+var failedState = regexp.MustCompile(`(?i)^(failed|error)`)
+
+// Stats lists the TorBox torrents the addon added, queued ones included, shaped
+// like the local torrents' stats (getStoreStats): most recently added first, no
+// viewers. Torrents that were already on the account are not listed: the addon
+// does not manage them.
 func (s *Store) Stats(ctx context.Context) ([]torrentstore.Summary, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT info_hash, CAST(created_at AS INTEGER) FROM torbox_torrents`)
+	rows, err := s.loadRows(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("listing TorBox mappings: %w", err)
-	}
-	addedAt := map[string]int64{}
-	for rows.Next() {
-		var (
-			hash string
-			at   int64
-		)
-		if err := rows.Scan(&hash, &at); err != nil {
-			rows.Close()
-			return nil, fmt.Errorf("reading TorBox mappings: %w", err)
-		}
-		addedAt[strings.ToLower(hash)] = at
-	}
-	if err := rows.Close(); err != nil {
 		return nil, err
 	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("reading TorBox mappings: %w", err)
-	}
 	out := []torrentstore.Summary{}
-	if len(addedAt) == 0 {
+	if len(rows) == 0 {
 		return out, nil
 	}
-
 	key, err := s.APIKey(ctx)
 	if err != nil {
 		return nil, err
 	}
-	all, err := s.Torbox.ListTorrents(ctx, key)
+	all, err := s.Torbox.ListAll(ctx, key)
 	if err != nil {
 		return nil, err
 	}
-	var ours []torbox.Torrent
-	for _, t := range all {
-		if _, ok := addedAt[t.Hash]; ok {
-			ours = append(ours, t)
-		}
+	queued, err := s.Torbox.ListQueued(ctx, key)
+	if err != nil {
+		return nil, err
 	}
-	slices.SortStableFunc(ours, func(a, b torbox.Torrent) int { return cmp.Compare(addedAt[b.Hash], addedAt[a.Hash]) })
-
-	for _, t := range ours {
-		var size int64
-		for _, f := range t.Files {
-			size += f.Size
-		}
-		progress := t.Progress
-		if t.DownloadFinished {
-			progress = 1
-		}
+	views, err := s.lastViews(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows = s.settleOwners(ctx, rows, all, queued)
+	slices.SortStableFunc(rows, func(a, b cleanupRow) int { return cmp.Compare(b.created, a.created) })
+	for _, r := range rows {
 		sum := torrentstore.Summary{
-			InfoHash:   t.Hash,
-			Name:       t.Name,
-			Size:       size,
-			Progress:   progress,
-			Downloaded: int64(math.Round(float64(size) * progress)),
-			Path:       "",
-			Source:     "torbox",
-			Files:      []torrentstore.FileSummary{},
-			Viewers:    []torrentstore.Viewer{},
+			InfoHash: r.key,
+			Files:    []torrentstore.FileSummary{},
+			Viewers:  []torrentstore.Viewer{},
+			Source:   "torbox",
 		}
-		for _, f := range t.Files {
-			sum.Files = append(sum.Files, torrentstore.FileSummary{Name: f.ShortName, Path: f.Name, Size: f.Size, Progress: progress})
+		if t, ok := r.active(all); ok {
+			var size int64
+			for _, f := range t.Files {
+				size += f.Size
+			}
+			progress := t.Progress
+			if t.DownloadFinished {
+				progress = 1
+			}
+			sum.Name, sum.Size, sum.Progress = t.Name, size, progress
+			sum.Downloaded = int64(math.Round(float64(size) * progress))
+			for _, f := range t.Files {
+				sum.Files = append(sum.Files, torrentstore.FileSummary{Name: f.ShortName, Path: f.Name, Size: f.Size, Progress: progress})
+			}
+			switch {
+			case failedState.MatchString(t.DownloadState):
+				sum.State = "failed"
+			case !t.DownloadFinished:
+				sum.State = "downloading"
+			case t.Active:
+				sum.State = "seeding"
+			default:
+				sum.State = "finished"
+			}
+		} else if q, ok := r.queued(queued); ok {
+			sum.Name, sum.State = q.Name, "queued"
+		} else {
+			continue // gone from TorBox, or somebody else's copy
+		}
+		s.sighted(r.key)
+		if r.lastVideo.Valid {
+			sum.LastVideoID = r.lastVideo.String
+		}
+		// A view from before the torrent was added belongs to an earlier copy.
+		if at := max(views[r.key], r.lastPlayed.Int64); at >= r.created && r.created > 0 {
+			sum.LastPlayedAt = at
 		}
 		out = append(out, sum)
 	}

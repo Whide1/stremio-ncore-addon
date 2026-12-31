@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -43,12 +44,14 @@ type fakeNcore struct {
 	hits map[string]int
 	reqs []*http.Request
 
-	login    http.HandlerFunc
-	search   func(w http.ResponseWriter, r *http.Request, page int)
-	details  map[string]string // nCore ID → HTML
-	files    map[string][]byte // nCore ID → .torrent bytes; missing → 500
-	hitnrun  string
-	pageCode int // status for plain GET /torrents.php
+	login       http.HandlerFunc
+	search      func(w http.ResponseWriter, r *http.Request, page int)
+	details     map[string]string // nCore ID → HTML
+	files       map[string][]byte // nCore ID → .torrent bytes; missing → 500
+	hitnrun     string            // hitnrun.php, both views; what must be seeded when hitnrunAll is set
+	hitnrunAll  string            // its showall=true view, when it differs
+	hitnrunCode int               // status for hitnrun.php; 0 means 200
+	pageCode    int               // status for plain GET /torrents.php
 }
 
 func newFake(t *testing.T) *fakeNcore {
@@ -71,7 +74,10 @@ func (f *fakeNcore) serve(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	f.hits[r.URL.Path+"?"+r.URL.RawQuery]++
 	f.reqs = append(f.reqs, r)
-	login, search, hitnrun, pageCode := f.login, f.search, f.hitnrun, f.pageCode
+	login, search, hitnrun, pageCode, hitnrunCode := f.login, f.search, f.hitnrun, f.pageCode, f.hitnrunCode
+	if r.URL.Query().Get("showall") == "true" && f.hitnrunAll != "" {
+		hitnrun = f.hitnrunAll
+	}
 	q := r.URL.Query()
 	html, okDetails := f.details[q.Get("id")]
 	file, okFile := f.files[q.Get("id")]
@@ -80,6 +86,9 @@ func (f *fakeNcore) serve(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == "/login.php":
 		login(w, r)
 	case r.URL.Path == "/hitnrun.php":
+		if hitnrunCode != 0 {
+			w.WriteHeader(hitnrunCode)
+		}
 		io.WriteString(w, hitnrun)
 	case r.URL.Path == "/torrents.php" && q.Get("action") == "details":
 		if !okDetails {
@@ -837,7 +846,7 @@ func TestSeedRequiredIDs(t *testing.T) {
 	if len(got) != 1 || got[0] != "4054824" {
 		t.Fatalf("ids = %v, want [4054824]", got)
 	}
-	if n := f.count("/hitnrun.php?showall=false"); n != 1 {
+	if n := f.countPrefix("/hitnrun.php"); n != 1 || f.count("/hitnrun.php?showall=false") != 1 {
 		t.Fatalf("hitnrun requests = %d", n)
 	}
 	f.mu.Lock()
@@ -848,16 +857,21 @@ func TestSeedRequiredIDs(t *testing.T) {
 	}
 }
 
+// hnrPage wraps rows in a page with nCore's real hit-and-run title.
+func hnrPage(rows ...string) string {
+	return "<html><head><title>nCore | Seed kötelezett torrentek</title></head><body>" + strings.Join(rows, "") + "</body></html>"
+}
+
 const hnrRow = `<div class="%s"><div class="hnr_tname"><a href="torrents.php?action=details&amp;id=%s">x</a></div><div class="hnr_ttimespent"><span>%s</span></div></div>`
 
 func TestSeedRequiredInfoHashesSkipsRemoved(t *testing.T) {
 	logs := captureLogs(t)
 	f := newFake(t)
-	f.hitnrun = "<html><body>" +
-		fmt.Sprintf(hnrRow, "hnr_all", "123456", "1ó 2p") +
-		fmt.Sprintf(hnrRow, "hnr_all2", "999", "-") +
-		fmt.Sprintf(hnrRow, "hnr_all2", "3037290", "26ó 15p") +
-		"</body></html>"
+	f.hitnrun = hnrPage(
+		fmt.Sprintf(hnrRow, "hnr_all", "123456", "1ó 2p"),
+		fmt.Sprintf(hnrRow, "hnr_all2", "999", "-"),
+		fmt.Sprintf(hnrRow, "hnr_all2", "3037290", "26ó 15p"),
+	)
 	f.details["123456"] = readFixture(t, "not-found.html")
 	f.details["3037290"] = readFixture(t, "torrent-details.html")
 	f.result("3037290", "mentalist.torrent")
@@ -880,13 +894,236 @@ func TestSeedRequiredInfoHashesSkipsRemoved(t *testing.T) {
 	}
 }
 
+func TestInfoHashByID(t *testing.T) {
+	f := newFake(t)
+	f.details["3037290"] = readFixture(t, "torrent-details.html")
+	f.details["123456"] = readFixture(t, "not-found.html")
+	f.result("3037290", "mentalist.torrent")
+	got, err := f.client().InfoHashByID(context.Background(), "3037290")
+	if want := infoHashOf(t, "mentalist.torrent"); err != nil || got != want {
+		t.Fatalf("got %q, %v, want %q", got, err, want)
+	}
+	_, err = f.client().InfoHashByID(context.Background(), "123456")
+	var nf *TorrentNotFoundError
+	if !errors.As(err, &nf) {
+		t.Fatalf("err = %v, want not found", err)
+	}
+}
+
+// The cleanup looks the same ids up after every restart.
+func TestInfoHashByIDUsesTheStoredDetails(t *testing.T) {
+	f := newFake(t)
+	f.details["3037290"] = readFixture(t, "torrent-details.html")
+	f.result("3037290", "mentalist.torrent")
+	dir, want := t.TempDir(), infoHashOf(t, "mentalist.torrent")
+	for i := range 2 {
+		c := f.client()
+		c.UseDetailsDir(dir)
+		if got, err := c.InfoHashByID(context.Background(), "3037290"); err != nil || got != want {
+			t.Fatalf("lookup %d: got %q, %v, want %q", i, got, err, want)
+		}
+	}
+	if got := f.countPrefix("/torrents.php"); got != 2 { // the details page and the .torrent
+		t.Fatalf("%d nCore requests, want 2", got)
+	}
+	// A file without a proper info hash is no answer.
+	path := filepath.Join(dir, detailsVersion, "3037290.json")
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, bytes.Replace(b, []byte(want), []byte("beef"), 1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := f.client()
+	c.UseDetailsDir(dir)
+	if got, err := c.InfoHashByID(context.Background(), "3037290"); err != nil || got != want {
+		t.Fatalf("got %q, %v, want %q", got, err, want)
+	}
+}
+
+// Which torrent owes seeding is unknown then, so no other answer of the page
+// may allow a delete.
+func TestSeedStatusFailsOnAnOwingRowWithoutAnID(t *testing.T) {
+	for name, row := range map[string]string{
+		"a time":  fmt.Sprintf(hnrRow, "hnr_all", "abc", "3ó"),
+		"no cell": fmt.Sprintf(hnrRowNoCell, "abc"),
+	} {
+		f := newFake(t)
+		f.hitnrun = hnrPage(fmt.Sprintf(hnrRow, "hnr_all", "1", "-"), row)
+		if got, err := f.client().SeedStatus(context.Background()); err == nil || got != nil {
+			t.Errorf("%s: SeedStatus = %v, %v; want an error", name, got, err)
+		}
+	}
+}
+
 func TestSeedRequiredInfoHashesOtherErrorFails(t *testing.T) {
 	f := newFake(t)
-	f.hitnrun = fmt.Sprintf(hnrRow, "hnr_all", "77", "1ó")
+	f.hitnrun = hnrPage(fmt.Sprintf(hnrRow, "hnr_all", "77", "1ó"))
 	_, err := f.client().SeedRequiredInfoHashes(context.Background())
 	var he *httpx.Error
 	if !errors.As(err, &he) || he.Message != "Failed to get torrent info hash for nCore ID 77" {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+const hnrRowNoCell = `<div class="hnr_all"><div class="hnr_tname"><a href="torrents.php?action=details&amp;id=%s">x</a></div></div>`
+
+func TestSeedStatusRealFixture(t *testing.T) {
+	f := newFake(t)
+	f.hitnrun = readFixture(t, "hitnrun.html")
+	got, err := f.client().SeedStatus(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	owing := 0
+	for id, owes := range got {
+		if owes {
+			owing++
+			if id != "4054824" {
+				t.Fatalf("unexpected owing id %s", id)
+			}
+		}
+	}
+	if owing != 1 || !got["4054824"] || len(got) < 2 {
+		t.Fatalf("status = %v", got)
+	}
+	if v, ok := got["4038421"]; !ok || v {
+		t.Fatalf("4038421 should be present and false: %v", got)
+	}
+}
+
+func TestSeedStatusRows(t *testing.T) {
+	f := newFake(t)
+	f.hitnrun = hnrPage(
+		fmt.Sprintf(hnrRow, "hnr_all", "1", " - "),
+		fmt.Sprintf(hnrRow, "hnr_all", "2", "3ó"),
+		fmt.Sprintf(hnrRowNoCell, "3"),
+		fmt.Sprintf(hnrRow, "hnr_all", "4", ""),
+		fmt.Sprintf(hnrRow, "hnr_all", "5", "-"),
+		fmt.Sprintf(hnrRow, "hnr_all2", "5", "2ó"),
+		fmt.Sprintf(hnrRow, "hnr_all", "6", "-"),
+		fmt.Sprintf(hnrRow, "hnr_all2", "6", "-"),
+		fmt.Sprintf(hnrRow, "hnr_all", "abc", "-"), // owes nothing, so it needs no id
+	)
+	got, err := f.client().SeedStatus(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]bool{"1": false, "2": true, "3": true, "4": true, "5": true, "6": false}
+	if len(got) != len(want) {
+		t.Fatalf("status = %v, want %v", got, want)
+	}
+	for k, v := range want {
+		if g, ok := got[k]; !ok || g != v {
+			t.Fatalf("status = %v, want %v", got, want)
+		}
+	}
+}
+
+// nCore lists what must be seeded on one view and everything, also the
+// finished torrents, on the other. Owing on either one counts.
+func TestSeedStatusReadsBothViews(t *testing.T) {
+	f := newFake(t)
+	f.hitnrun = hnrPage(
+		fmt.Sprintf(hnrRow, "hnr_all", "1", "3ó"),
+		fmt.Sprintf(hnrRow, "hnr_all", "2", "3ó"),
+		fmt.Sprintf(hnrRow, "hnr_all", "3", "-"),
+	)
+	f.hitnrunAll = hnrPage(
+		fmt.Sprintf(hnrRow, "hnr_all", "2", "-"),
+		fmt.Sprintf(hnrRow, "hnr_all", "3", "5p"),
+		fmt.Sprintf(hnrRow, "hnr_all", "4", "-"),
+	)
+	got, err := f.client().SeedStatus(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]bool{"1": true, "2": true, "3": true, "4": false}; !maps.Equal(got, want) {
+		t.Fatalf("status = %v, want %v", got, want)
+	}
+	if f.count("/hitnrun.php?showall=false") != 1 || f.count("/hitnrun.php?showall=true") != 1 {
+		t.Fatal("each view must be read once")
+	}
+}
+
+func TestSeedStatusFailsWhenEitherViewDoes(t *testing.T) {
+	good := hnrPage(fmt.Sprintf(hnrRow, "hnr_all", "1", "-"))
+	const bad = "<html><head><title>nCore | Belépés</title></head></html>"
+	for name, views := range map[string][2]string{"must be seeded": {bad, good}, "all": {good, bad}} {
+		f := newFake(t)
+		f.hitnrun, f.hitnrunAll = views[0], views[1]
+		if got, err := f.client().SeedStatus(context.Background()); err == nil || got != nil {
+			t.Errorf("%s: got %v, %v; want an error", name, got, err)
+		}
+	}
+}
+
+func TestSeedStatusEmptyAuthenticPage(t *testing.T) {
+	f := newFake(t)
+	f.hitnrun = hnrPage()
+	got, err := f.client().SeedStatus(context.Background())
+	if err != nil || got == nil || len(got) != 0 {
+		t.Fatalf("got %v, err %v", got, err)
+	}
+}
+
+func TestSeedStatusRejectsNonHitnrunPages(t *testing.T) {
+	cases := map[string]struct {
+		body string
+		code int
+	}{
+		"login page": {"<html><head><title>nCore | Belépés</title></head><body>" + fmt.Sprintf(hnrRow, "hnr_all", "1", "-") + "</body></html>", 200},
+		"no title":   {"<html><body></body></html>", 200},
+		"503":        {hnrPage(), 503},
+		"404":        {hnrPage(fmt.Sprintf(hnrRow, "hnr_all", "1", "-")), 404},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newFake(t)
+			f.hitnrun, f.hitnrunCode = tc.body, tc.code
+			c := f.client()
+			got, err := c.SeedStatus(context.Background())
+			if err == nil || got != nil {
+				t.Fatalf("SeedStatus = %v, %v; want error", got, err)
+			}
+			ids, err2 := c.SeedRequiredIDs(context.Background())
+			if err2 == nil || ids != nil {
+				t.Fatalf("SeedRequiredIDs = %v, %v; want error", ids, err2)
+			}
+			for _, e := range []error{err, err2} {
+				for _, msg := range []string{fmt.Sprint(e), fmt.Sprintf("%+v", e)} {
+					for _, bad := range []string{"Belépés", "hnr_", "mockkey", f.srv.URL} {
+						if strings.Contains(msg, bad) {
+							t.Fatalf("error leaks %q: %s", bad, msg)
+						}
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestSeedRequiredIDsOwingRowWithoutIDIsError(t *testing.T) {
+	for name, row := range map[string]string{
+		"empty id":   fmt.Sprintf(hnrRow, "hnr_all", "", "1ó"),
+		"no numeric": fmt.Sprintf(hnrRow, "hnr_all", "abc", "1ó"),
+		"no link":    `<div class="hnr_all"><div class="hnr_ttimespent"><span>1ó</span></div></div>`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFake(t)
+			f.hitnrun = hnrPage(row)
+			if ids, err := f.client().SeedRequiredIDs(context.Background()); err == nil {
+				t.Fatalf("ids = %v, want error", ids)
+			}
+		})
+	}
+	// A finished row without an id is still ignored.
+	f := newFake(t)
+	f.hitnrun = hnrPage(fmt.Sprintf(hnrRow, "hnr_all", "", "-"), fmt.Sprintf(hnrRow, "hnr_all", "8", "1ó"))
+	ids, err := f.client().SeedRequiredIDs(context.Background())
+	if err != nil || len(ids) != 1 || ids[0] != "8" {
+		t.Fatalf("ids = %v, err = %v", ids, err)
 	}
 }
 

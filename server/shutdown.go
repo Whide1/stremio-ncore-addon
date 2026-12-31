@@ -16,9 +16,10 @@ const shutdownTimeout = 8 * time.Second
 // Each step of the shutdown ends by its own fraction of the budget, counted
 // from the start, so a step that runs out of time does not take the time of
 // the steps after it: the servers drain until 7/16 (then their connections
-// are force-closed), the scheduler job and the startup work are awaited until
-// 9/16, the engine closes until 13/16, the database until 14/16 and the
-// telemetry flush, which has 2 s of its own, until the end.
+// are force-closed), the scheduler job, the TorBox cleanup, the canceled plays
+// being finished and the startup work are awaited until 9/16, the engine closes
+// until 13/16, the database until 14/16 and the telemetry flush, which has 2 s
+// of its own, until the end.
 const (
 	serversShare = 7 // of 16
 	waitShare    = 9
@@ -37,6 +38,8 @@ type lifecycle struct {
 	stopStreams      func()                 // cancels the stopping context: streams and pending adds end
 	cancelBackground func()                 // stops startup background work (LoadExisting)
 	stopScheduler    func() context.Context // done once a running job has returned
+	stopCleanup      func() context.Context // the TorBox cleanup; done once a run has returned; nil skips it
+	stopFinisher     func() context.Context // finishing canceled plays; done once that has ended; nil skips it
 	servers          []server               // HTTP and HTTPS
 	background       <-chan struct{}        // closed once background work has returned
 	closeEngine      func() error           // flushes bitfields to the database
@@ -65,6 +68,14 @@ func (l *lifecycle) shutdown(budget time.Duration) error {
 	l.cancelBackground()
 	slog.Debug("Stopping scheduled background work...")
 	schedStopped := l.stopScheduler()
+	var cleanupStopped context.Context
+	if l.stopCleanup != nil {
+		cleanupStopped = l.stopCleanup()
+	}
+	var finisherStopped context.Context
+	if l.stopFinisher != nil {
+		finisherStopped = l.stopFinisher()
+	}
 
 	if err := l.shutdownServers(by(serversShare)); err != nil {
 		fail("Failed to close server listener", err)
@@ -74,6 +85,16 @@ func (l *lifecycle) shutdown(budget time.Duration) error {
 		fail("Failed to stop scheduled background work", err)
 	} else {
 		slog.Debug("Scheduled background work stopped.")
+	}
+	if cleanupStopped != nil {
+		if err := waitUntil(cleanupStopped.Done(), by(waitShare)); err != nil {
+			fail("Failed to stop the TorBox cleanup", err)
+		}
+	}
+	if finisherStopped != nil {
+		if err := waitUntil(finisherStopped.Done(), by(waitShare)); err != nil {
+			fail("Failed to stop finishing canceled TorBox plays", err)
+		}
 	}
 	if err := waitUntil(l.background, by(waitShare)); err != nil {
 		fail("Failed to stop loading existing torrents", err)

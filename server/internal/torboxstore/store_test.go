@@ -2,15 +2,18 @@ package torboxstore
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -39,6 +42,7 @@ var torrentBytes = []byte("torrent-file")
 type fakeNcore struct {
 	urls, downloads atomic.Int32
 	panics          atomic.Bool // Download panics while set
+	name            string      // torrent name; default movieName
 }
 
 func (f *fakeNcore) TorrentURLByID(_ context.Context, id string) (string, error) {
@@ -56,7 +60,7 @@ func (f *fakeNcore) Download(_ context.Context, url string) ([]byte, *torrentfil
 	if url != "https://ncore.test/"+sourceID {
 		return nil, nil, errors.New("unexpected url " + url)
 	}
-	return torrentBytes, &torrentfile.Details{InfoHash: infoHash, Name: movieName}, nil
+	return torrentBytes, &torrentfile.Details{InfoHash: infoHash, Name: cmp.Or(f.name, movieName)}, nil
 }
 
 // --- fake TorBox -------------------------------------------------------------
@@ -75,7 +79,17 @@ type apiTorrent struct {
 	DownloadFinished bool      `json:"download_finished"`
 	Progress         float64   `json:"progress"`
 	DownloadState    string    `json:"download_state"`
+	Active           bool      `json:"active"`
+	CreatedAt        any       `json:"created_at,omitempty"`
+	CachedAt         any       `json:"cached_at"`
 	Files            []apiFile `json:"files"`
+}
+
+type apiQueued struct {
+	ID        int64  `json:"id"`
+	Hash      string `json:"hash"`
+	Name      string `json:"name"`
+	CreatedAt string `json:"created_at,omitempty"`
 }
 
 type upload struct {
@@ -87,14 +101,39 @@ type fakeTorbox struct {
 	mu        sync.Mutex
 	torrents  map[int64]apiTorrent
 	nextID    int64
+	queue     []apiQueued
+	full      bool   // createtorrent queues the upload
+	noQueueID bool   // and does not name the queue entry
+	loseQueue bool   // and the entry never shows up
 	createErr string // TorBox error code returned by createtorrent
 	getErr    string // TorBox error code returned by mylist?id=
 	listErr   string // TorBox error code returned by mylist
+	queueErr  string // TorBox error code returned by getqueued
 	uploads   []upload
 	gets      []int64
 	lists     int
 	gate      chan struct{} // when set, createtorrent waits for it to close
-	keys      map[string]bool
+	// appearOnCreate is a torrent somebody else adds while createtorrent runs:
+	// the upload is then refused as a duplicate.
+	appearOnCreate *apiTorrent
+	dropCreate     bool // createtorrent never answers: the connection breaks
+	// createAnswer replaces the answer of createtorrent after the upload was
+	// carried out, like a gateway in front of TorBox can.
+	createAnswer func(w http.ResponseWriter)
+
+	controls   []string          // "delete:7", "stop_seeding:7", "queue-start:900", "queue-delete:900", in order
+	controlErr map[string]string // operation -> TorBox error code, e.g. "stop_seeding"
+	badBody    []string          // control bodies that were not exactly the two expected fields
+	// slots, when set, refuses to start a queue entry while that many torrents
+	// are active.
+	slots *int
+	// afterControl runs once a control was carried out, before its answer.
+	afterControl func()
+	requests     int
+	// blockList makes mylist (the list) wait until the request is canceled.
+	blockList   bool
+	listStarted chan struct{} // receives one value per blocked list
+	keys        map[string]bool
 }
 
 func newFakeTorbox(t *testing.T) (*fakeTorbox, *torbox.Client) {
@@ -112,9 +151,19 @@ func ok(w http.ResponseWriter, data any) {
 	_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "data": data})
 }
 
+func gatewayTimeout(w http.ResponseWriter) {
+	w.WriteHeader(http.StatusGatewayTimeout)
+	_, _ = io.WriteString(w, "<html>gateway time-out</html>")
+}
+
 func (f *fakeTorbox) serve(w http.ResponseWriter, r *http.Request) {
 	key := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	f.mu.Lock()
+	f.requests++
+	f.mu.Unlock()
 	switch {
+	case r.Method == "POST" && (r.URL.Path == "/v1/api/torrents/controltorrent" || r.URL.Path == "/v1/api/queued/controlqueued"):
+		f.control(w, r)
 	case r.Method == "POST" && r.URL.Path == "/v1/api/torrents/createtorrent":
 		if err := r.ParseMultipartForm(1 << 20); err != nil {
 			fail(w, "BAD_FORM")
@@ -136,13 +185,41 @@ func (f *fakeTorbox) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		f.mu.Lock()
 		defer f.mu.Unlock()
+		if f.dropCreate {
+			panic(http.ErrAbortHandler)
+		}
+		if f.appearOnCreate != nil {
+			f.torrents[f.appearOnCreate.ID] = *f.appearOnCreate
+			fail(w, "DOWNLOAD_EXISTS")
+			return
+		}
 		if f.createErr != "" {
 			fail(w, f.createErr)
+			return
+		}
+		if slices.ContainsFunc(f.queue, func(q apiQueued) bool { return strings.EqualFold(q.Hash, infoHash) }) {
+			_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "error": "DIFF_ISSUE", "detail": "Download already queued."})
+			return
+		}
+		if f.full {
+			q := apiQueued{ID: 900 + int64(len(f.uploads)), Hash: strings.ToUpper(infoHash), Name: r.FormValue("name")}
+			if !f.loseQueue {
+				f.queue = append(f.queue, q)
+			}
+			data := map[string]any{"hash": q.Hash, "queued_id": q.ID}
+			if f.noQueueID {
+				delete(data, "queued_id")
+			}
+			ok(w, data)
 			return
 		}
 		id := f.nextID
 		f.nextID++
 		f.torrents[id] = apiTorrent{ID: id, Hash: strings.ToUpper(infoHash), Name: r.FormValue("name"), DownloadState: "downloading", Files: []apiFile{}}
+		if f.createAnswer != nil {
+			f.createAnswer(w)
+			return
+		}
 		ok(w, map[string]any{"torrent_id": id, "hash": strings.ToUpper(infoHash)})
 	case r.Method == "GET" && r.URL.Path == "/v1/api/torrents/mylist":
 		f.mu.Lock()
@@ -164,6 +241,16 @@ func (f *fakeTorbox) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		f.lists++
+		if f.blockList {
+			started := f.listStarted
+			f.mu.Unlock()
+			if started != nil {
+				started <- struct{}{}
+			}
+			<-r.Context().Done()
+			f.mu.Lock()
+			return
+		}
 		if f.listErr != "" {
 			fail(w, f.listErr)
 			return
@@ -173,9 +260,99 @@ func (f *fakeTorbox) serve(w http.ResponseWriter, r *http.Request) {
 			list = append(list, tor)
 		}
 		ok(w, list)
+	case r.Method == "GET" && r.URL.Path == "/v1/api/queued/getqueued":
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.keys[key] = true
+		if f.queueErr != "" {
+			fail(w, f.queueErr)
+			return
+		}
+		ok(w, append([]apiQueued{}, f.queue...))
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+// control serves controltorrent and controlqueued. Like TorBox, a stopped
+// torrent is no longer active and a started queue entry becomes an active
+// torrent.
+func (f *fakeTorbox) control(w http.ResponseWriter, r *http.Request) {
+	var body map[string]any
+	raw, _ := io.ReadAll(r.Body)
+	_ = json.Unmarshal(raw, &body)
+	f.mu.Lock()
+	code := f.controlLocked(r.URL.Path, string(raw), body)
+	after := f.afterControl
+	f.mu.Unlock()
+	if code != "" {
+		fail(w, code)
+		return
+	}
+	if after != nil {
+		after()
+	}
+	ok(w, nil)
+}
+
+// controlLocked carries out one control and returns TorBox's error code or "".
+func (f *fakeTorbox) controlLocked(path, raw string, body map[string]any) string {
+	idField := "torrent_id"
+	if path == "/v1/api/queued/controlqueued" {
+		idField = "queued_id"
+	}
+	op, _ := body["operation"].(string)
+	idf, _ := body[idField].(float64)
+	id := int64(idf)
+	if len(body) != 2 || id <= 0 || op == "" {
+		f.badBody = append(f.badBody, raw)
+	}
+	name := op
+	if idField == "queued_id" {
+		name = "queue-" + op
+	}
+	f.controls = append(f.controls, fmt.Sprintf("%s:%d", name, id))
+	if code := f.controlErr[name]; code != "" {
+		return code
+	}
+	switch name {
+	case "delete":
+		delete(f.torrents, id)
+	case "stop_seeding":
+		t, found := f.torrents[id]
+		if !found {
+			return "ITEM_NOT_FOUND"
+		}
+		t.Active = false
+		f.torrents[id] = t
+	case "queue-delete":
+		f.queue = slices.DeleteFunc(f.queue, func(q apiQueued) bool { return q.ID == id })
+	case "queue-start":
+		active := 0
+		for _, t := range f.torrents {
+			if t.Active {
+				active++
+			}
+		}
+		if f.slots != nil && active >= *f.slots {
+			return "ACTIVE_LIMIT"
+		}
+		for i, q := range f.queue {
+			if q.ID == id {
+				f.queue = slices.Delete(f.queue, i, i+1)
+				nid := f.nextID
+				f.nextID++
+				f.torrents[nid] = apiTorrent{ID: nid, Hash: q.Hash, Name: q.Name, Active: true, DownloadState: "downloading", Files: []apiFile{}}
+			}
+		}
+	}
+	return ""
+}
+
+func (f *fakeTorbox) controlsDone() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.controls)
 }
 
 func (f *fakeTorbox) put(tor apiTorrent) {
@@ -231,6 +408,15 @@ func newEnv(t *testing.T) env {
 	return env{store: s, db: d, tb: tb, nc: nc}
 }
 
+// ensure is Ensure with uploads allowed, for a torrent expected to be active.
+func (e env) ensure(ctx context.Context, infoHash, sourceID string) (*torbox.Torrent, error) {
+	res, err := e.store.Ensure(ctx, infoHash, sourceID, true)
+	if err == nil && res.Torrent == nil {
+		return nil, fmt.Errorf("not active: %+v", res)
+	}
+	return res.Torrent, err
+}
+
 func (e env) mapping(t *testing.T) (int64, bool) {
 	t.Helper()
 	var id int64
@@ -244,6 +430,15 @@ func (e env) mapping(t *testing.T) (int64, bool) {
 	return id, true
 }
 
+func (e env) neverAskedForTorrentZero(t *testing.T) {
+	t.Helper()
+	e.tb.mu.Lock()
+	defer e.tb.mu.Unlock()
+	if slices.Contains(e.tb.gets, 0) {
+		t.Error("asked TorBox for torrent 0")
+	}
+}
+
 func (e env) insertMapping(t *testing.T, hash string, id, createdAt int64) {
 	t.Helper()
 	if _, err := e.db.Exec(`INSERT INTO torbox_torrents (info_hash, torbox_id, created_at) VALUES (?, ?, ?)`, hash, id, createdAt); err != nil {
@@ -255,7 +450,7 @@ func (e env) insertMapping(t *testing.T, hash string, id, createdAt int64) {
 
 func TestEnsureUploadsAndStoresMapping(t *testing.T) {
 	e := newEnv(t)
-	tor, err := e.store.Ensure(context.Background(), infoHash, sourceID)
+	tor, err := e.ensure(context.Background(), infoHash, sourceID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -280,7 +475,7 @@ func TestEnsureUploadsAndStoresMapping(t *testing.T) {
 func TestEnsureRefusesAReplacedTorrent(t *testing.T) {
 	e := newEnv(t)
 	other := strings.Repeat("ab", 20)
-	_, err := e.store.Ensure(context.Background(), other, sourceID)
+	_, err := e.ensure(context.Background(), other, sourceID)
 	if err == nil || !strings.Contains(err.Error(), "has info hash "+infoHash+", expected "+other) {
 		t.Fatalf("err = %v", err)
 	}
@@ -290,7 +485,7 @@ func TestEnsureRefusesAReplacedTorrent(t *testing.T) {
 	if _, ok := e.mapping(t); ok {
 		t.Fatal("mapping stored")
 	}
-	if _, err := e.store.Ensure(context.Background(), strings.ToUpper(infoHash), sourceID); err != nil {
+	if _, err := e.ensure(context.Background(), strings.ToUpper(infoHash), sourceID); err != nil {
 		t.Fatalf("upper-case hash: %v", err)
 	}
 }
@@ -299,7 +494,7 @@ func TestEnsureUsesMappingWithoutReuploading(t *testing.T) {
 	e := newEnv(t)
 	e.insertMapping(t, infoHash, 5, 1)
 	e.tb.put(apiTorrent{ID: 5, Hash: infoHash, Name: movieName, DownloadState: "downloading"})
-	tor, err := e.store.Ensure(context.Background(), infoHash, sourceID)
+	tor, err := e.ensure(context.Background(), infoHash, sourceID)
 	if err != nil || tor.ID != 5 {
 		t.Fatalf("got %+v, %v", tor, err)
 	}
@@ -312,7 +507,7 @@ func TestEnsureReuploadsWhenMappedTorrentIsGone(t *testing.T) {
 	e := newEnv(t)
 	e.insertMapping(t, infoHash, 5, 1)
 	e.tb.set(func(f *fakeTorbox) { f.nextID = 9 })
-	tor, err := e.store.Ensure(context.Background(), infoHash, sourceID)
+	tor, err := e.ensure(context.Background(), infoHash, sourceID)
 	if err != nil || tor.ID != 9 {
 		t.Fatalf("got %+v, %v", tor, err)
 	}
@@ -325,7 +520,7 @@ func TestEnsureDoesNotReuploadWhenLookupFails(t *testing.T) {
 	e := newEnv(t)
 	e.insertMapping(t, infoHash, 5, 1)
 	e.tb.set(func(f *fakeTorbox) { f.getErr = "RATE_LIMIT_EXCEEDED" })
-	_, err := e.store.Ensure(context.Background(), infoHash, sourceID)
+	_, err := e.ensure(context.Background(), infoHash, sourceID)
 	if err == nil || !strings.Contains(err.Error(), "RATE_LIMIT_EXCEEDED") {
 		t.Fatalf("err = %v", err)
 	}
@@ -343,7 +538,7 @@ func TestEnsureReusesExistingTorrentOnDuplicate(t *testing.T) {
 			e := newEnv(t)
 			e.tb.set(func(f *fakeTorbox) { f.createErr = code })
 			e.tb.put(apiTorrent{ID: 11, Hash: strings.ToUpper(infoHash), Name: movieName, DownloadState: "downloading"})
-			tor, err := e.store.Ensure(context.Background(), infoHash, sourceID)
+			tor, err := e.ensure(context.Background(), infoHash, sourceID)
 			if err != nil || tor.ID != 11 {
 				t.Fatalf("got %+v, %v", tor, err)
 			}
@@ -357,7 +552,7 @@ func TestEnsureReusesExistingTorrentOnDuplicate(t *testing.T) {
 func TestEnsureDuplicateWithoutMatchRethrows(t *testing.T) {
 	e := newEnv(t)
 	e.tb.set(func(f *fakeTorbox) { f.createErr = "DOWNLOAD_EXISTS" })
-	_, err := e.store.Ensure(context.Background(), infoHash, sourceID)
+	_, err := e.ensure(context.Background(), infoHash, sourceID)
 	if err == nil || !strings.Contains(err.Error(), "DOWNLOAD_EXISTS") {
 		t.Fatalf("err = %v", err)
 	}
@@ -369,12 +564,13 @@ func TestEnsureDuplicateWithoutMatchRethrows(t *testing.T) {
 func TestEnsureRethrowsOtherCreateErrors(t *testing.T) {
 	e := newEnv(t)
 	e.tb.set(func(f *fakeTorbox) { f.createErr = "ACTIVE_LIMIT" })
-	_, err := e.store.Ensure(context.Background(), infoHash, sourceID)
+	_, err := e.ensure(context.Background(), infoHash, sourceID)
 	if err == nil || !strings.Contains(err.Error(), "ACTIVE_LIMIT") {
 		t.Fatalf("err = %v", err)
 	}
-	if e.tb.listCount() != 0 {
-		t.Fatal("FindTorrentByHash was called")
+	// Only the lookup before the upload: a refusal is not followed by another.
+	if n := e.tb.listCount(); n != 1 {
+		t.Fatalf("mylist was read %d times, want 1", n)
 	}
 	if _, ok := e.mapping(t); ok {
 		t.Fatal("mapping stored")
@@ -386,10 +582,231 @@ func TestEnsureNotFoundAfterUpload(t *testing.T) {
 	e.tb.set(func(f *fakeTorbox) { f.createErr = "" })
 	// The upload succeeds but the torrent vanishes before the re-read.
 	e.tb.set(func(f *fakeTorbox) { f.getErr = "ITEM_NOT_FOUND" })
-	_, err := e.store.Ensure(context.Background(), infoHash, sourceID)
+	_, err := e.ensure(context.Background(), infoHash, sourceID)
 	var he *httpx.Error
 	if !errors.As(err, &he) || he.Status != 502 || he.Message != "TorBox torrent 5 for "+infoHash+" could not be found" {
 		t.Fatalf("err = %#v", err)
+	}
+}
+
+func TestEnsureQueued(t *testing.T) {
+	for name, noID := range map[string]bool{"named entry": false, "unnamed entry": true} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			e.tb.set(func(f *fakeTorbox) { f.full, f.noQueueID = true, noID })
+			// The second call finds the row and the queue entry.
+			for range 2 {
+				res, err := e.store.Ensure(context.Background(), infoHash, sourceID, true)
+				if err != nil || res != (Result{QueuedID: 901}) || res.Missing() {
+					t.Fatalf("got %+v, %v", res, err)
+				}
+			}
+			if id, ok := e.mapping(t); !ok || id != 0 {
+				t.Fatalf("mapping = %d, %v; want 0", id, ok)
+			}
+			if n := e.tb.uploadCount(); n != 1 {
+				t.Fatalf("uploads = %d", n)
+			}
+			e.neverAskedForTorrentZero(t)
+		})
+	}
+}
+
+// An upload TorBox accepted but shows nowhere is an error, not "queued". The
+// row stays: the addon did add the torrent.
+func TestEnsureAcceptedButNowhere(t *testing.T) {
+	e := newEnv(t)
+	e.tb.set(func(f *fakeTorbox) { f.full, f.noQueueID, f.loseQueue = true, true, true })
+	_, err := e.store.Ensure(context.Background(), infoHash, sourceID, true)
+	var he *httpx.Error
+	if !errors.As(err, &he) || he.Status != 502 {
+		t.Fatalf("err = %#v", err)
+	}
+	if id, ok := e.mapping(t); !ok || id != 0 {
+		t.Fatalf("mapping = %d, %v; want 0", id, ok)
+	}
+}
+
+// The addon's rows from before queued uploads were understood hold a 0, and
+// uploading again would fail with "Download already queued.": the lookup
+// before the upload finds the entry, so nothing is uploaded.
+func TestEnsureAlreadyQueued(t *testing.T) {
+	for name, row := range map[string]bool{"with a row": true, "without a row": false} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			if row {
+				e.insertMapping(t, infoHash, 0, 1)
+			}
+			e.tb.set(func(f *fakeTorbox) {
+				f.full = true
+				f.queue = []apiQueued{{ID: 1, Hash: "ffff"}, {ID: 33, Hash: strings.ToUpper(infoHash), Name: movieName}}
+			})
+			res, err := e.store.Ensure(context.Background(), infoHash, sourceID, true)
+			if err != nil || res != (Result{QueuedID: 33}) {
+				t.Fatalf("got %+v, %v", res, err)
+			}
+			if id, ok := e.mapping(t); !ok || id != 0 {
+				t.Fatalf("mapping = %d, %v; want 0", id, ok)
+			}
+			if e.tb.uploadCount() != 0 {
+				t.Fatalf("uploads = %d, want 0", e.tb.uploadCount())
+			}
+			e.neverAskedForTorrentZero(t)
+		})
+	}
+}
+
+func TestEnsureZeroRowGetsItsRealID(t *testing.T) {
+	for name, allowUpload := range map[string]bool{"upload": true, "lookup": false} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			e.insertMapping(t, infoHash, 0, 1)
+			e.tb.put(apiTorrent{ID: 21, Hash: strings.ToUpper(infoHash), Name: movieName, DownloadState: "downloading"})
+			res, err := e.store.Ensure(context.Background(), infoHash, sourceID, allowUpload)
+			if err != nil || res.Torrent == nil || res.Torrent.ID != 21 {
+				t.Fatalf("got %+v, %v", res, err)
+			}
+			if id, _ := e.mapping(t); id != 21 {
+				t.Fatalf("mapping = %d", id)
+			}
+			if e.tb.uploadCount() != 0 || e.nc.downloads.Load() != 0 {
+				t.Fatal("re-uploaded")
+			}
+			e.neverAskedForTorrentZero(t)
+		})
+	}
+}
+
+// The owner emptied the queue: the row is stale, so a click uploads again.
+func TestEnsureZeroRowOfRemovedEntryUploads(t *testing.T) {
+	e := newEnv(t)
+	e.insertMapping(t, infoHash, 0, 1)
+	if res, err := e.store.Ensure(context.Background(), infoHash, sourceID, false); err != nil || !res.Missing() {
+		t.Fatalf("lookup: got %+v, %v", res, err)
+	}
+	if tor, err := e.ensure(context.Background(), infoHash, sourceID); err != nil || tor.ID != 5 {
+		t.Fatalf("got %+v, %v", tor, err)
+	}
+	if id, _ := e.mapping(t); id != 5 {
+		t.Fatalf("mapping = %d", id)
+	}
+	e.neverAskedForTorrentZero(t)
+}
+
+// A failing lookup must not pass for "not on the account".
+func TestEnsureZeroRowLookupErrors(t *testing.T) {
+	for name, set := range map[string]func(*fakeTorbox){
+		"mylist": func(f *fakeTorbox) { f.listErr = "RATE_LIMIT_EXCEEDED" },
+		"queue":  func(f *fakeTorbox) { f.queueErr = "RATE_LIMIT_EXCEEDED" },
+	} {
+		for _, allowUpload := range []bool{true, false} {
+			e := newEnv(t)
+			e.insertMapping(t, infoHash, 0, 1)
+			e.tb.set(set)
+			_, err := e.store.Ensure(context.Background(), infoHash, sourceID, allowUpload)
+			if err == nil || !strings.Contains(err.Error(), "RATE_LIMIT_EXCEEDED") {
+				t.Errorf("%s, upload %v: err = %v", name, allowUpload, err)
+			}
+			if e.tb.uploadCount() != 0 {
+				t.Errorf("%s, upload %v: uploaded", name, allowUpload)
+			}
+		}
+	}
+}
+
+func TestEnsureLookupOnly(t *testing.T) {
+	lookup := func(t *testing.T, e env) Result {
+		t.Helper()
+		res, err := e.store.Ensure(context.Background(), strings.ToUpper(infoHash), sourceID, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if e.tb.uploadCount() != 0 || e.nc.urls.Load() != 0 || e.nc.downloads.Load() != 0 {
+			t.Fatal("a lookup uploaded or asked nCore")
+		}
+		return res
+	}
+	t.Run("missing", func(t *testing.T) {
+		e := newEnv(t)
+		if res := lookup(t, e); !res.Missing() {
+			t.Fatalf("got %+v", res)
+		}
+		if _, ok := e.mapping(t); ok {
+			t.Fatal("mapping stored")
+		}
+	})
+	t.Run("mapped", func(t *testing.T) {
+		e := newEnv(t)
+		e.insertMapping(t, infoHash, 5, 1)
+		e.tb.put(apiTorrent{ID: 5, Hash: infoHash, Name: movieName})
+		if res := lookup(t, e); res.Torrent == nil || res.Torrent.ID != 5 {
+			t.Fatalf("got %+v", res)
+		}
+	})
+	t.Run("mapped torrent is gone", func(t *testing.T) {
+		e := newEnv(t)
+		e.insertMapping(t, infoHash, 5, 1)
+		if res := lookup(t, e); !res.Missing() {
+			t.Fatalf("got %+v", res)
+		}
+	})
+	// A row means "the addon added it", and lets the cleanup delete it: a
+	// torrent that is merely found must not get one.
+	t.Run("someone else's torrent", func(t *testing.T) {
+		e := newEnv(t)
+		e.tb.put(apiTorrent{ID: 8, Hash: infoHash, Name: movieName})
+		if res := lookup(t, e); res.Torrent == nil || res.Torrent.ID != 8 {
+			t.Fatalf("got %+v", res)
+		}
+		if _, ok := e.mapping(t); ok {
+			t.Fatal("mapping stored")
+		}
+	})
+	t.Run("someone else's queue entry", func(t *testing.T) {
+		e := newEnv(t)
+		e.tb.set(func(f *fakeTorbox) { f.queue = []apiQueued{{ID: 33, Hash: infoHash}} })
+		if res := lookup(t, e); res != (Result{QueuedID: 33}) {
+			t.Fatalf("got %+v", res)
+		}
+		if _, ok := e.mapping(t); ok {
+			t.Fatal("mapping stored")
+		}
+	})
+}
+
+// An upload must neither be skipped by joining a lookup, nor doubled by one.
+func TestEnsureConcurrentLookupsAndUploads(t *testing.T) {
+	e := newEnv(t)
+	e.tb.set(func(f *fakeTorbox) { f.gate = make(chan struct{}) })
+	var wg sync.WaitGroup
+	run := func(allowUpload bool) {
+		wg.Go(func() {
+			res, err := e.store.Ensure(context.Background(), infoHash, sourceID, allowUpload)
+			if err != nil {
+				t.Errorf("upload %v: %v", allowUpload, err)
+			} else if allowUpload && (res.Torrent == nil || res.Torrent.ID != 5) {
+				t.Errorf("upload got %+v", res)
+			}
+		})
+	}
+	for range 10 {
+		run(false)
+		run(true)
+	}
+	for e.tb.uploadCount() == 0 {
+		runtime.Gosched()
+	}
+	// A lookup started now does not wait for the upload.
+	if res, err := e.store.Ensure(context.Background(), infoHash, sourceID, false); err != nil || !res.Missing() {
+		t.Errorf("lookup during the upload = %+v, %v", res, err)
+	}
+	close(e.tb.gate)
+	wg.Wait()
+	if got := e.tb.uploadCount(); got != 1 {
+		t.Fatalf("uploads = %d, want 1", got)
+	}
+	if id, _ := e.mapping(t); id != 5 {
+		t.Fatalf("mapping = %d", id)
 	}
 }
 
@@ -402,7 +819,7 @@ func TestEnsureConcurrent(t *testing.T) {
 	errs := make(chan error, n)
 	for range n {
 		wg.Go(func() {
-			tor, err := e.store.Ensure(context.Background(), infoHash, sourceID)
+			tor, err := e.ensure(context.Background(), infoHash, sourceID)
 			if err != nil {
 				errs <- err
 				return
@@ -442,7 +859,7 @@ func TestEnsureCallerCancelDoesNotFailOthers(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	first := make(chan error, 1)
 	go func() {
-		_, err := e.store.Ensure(ctx, infoHash, sourceID)
+		_, err := e.ensure(ctx, infoHash, sourceID)
 		first <- err
 	}()
 	for e.tb.uploadCount() == 0 {
@@ -450,7 +867,7 @@ func TestEnsureCallerCancelDoesNotFailOthers(t *testing.T) {
 	}
 	second := make(chan error, 1)
 	go func() {
-		_, err := e.store.Ensure(context.Background(), infoHash, sourceID)
+		_, err := e.ensure(context.Background(), infoHash, sourceID)
 		second <- err
 	}()
 	cancel()
@@ -471,11 +888,11 @@ func TestEnsureCallerCancelDoesNotFailOthers(t *testing.T) {
 func TestEnsureFailureIsNotCached(t *testing.T) {
 	e := newEnv(t)
 	e.tb.set(func(f *fakeTorbox) { f.createErr = "ACTIVE_LIMIT" })
-	if _, err := e.store.Ensure(context.Background(), infoHash, sourceID); err == nil {
+	if _, err := e.ensure(context.Background(), infoHash, sourceID); err == nil {
 		t.Fatal("want error")
 	}
 	e.tb.set(func(f *fakeTorbox) { f.createErr = "" })
-	if _, err := e.store.Ensure(context.Background(), infoHash, sourceID); err != nil {
+	if _, err := e.ensure(context.Background(), infoHash, sourceID); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -491,7 +908,7 @@ func TestEnsurePanicBecomesError(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(old) })
 	e.nc.panics.Store(true)
 
-	_, err := e.store.Ensure(context.Background(), infoHash, sourceID)
+	_, err := e.ensure(context.Background(), infoHash, sourceID)
 	if err == nil || !strings.Contains(err.Error(), "internal error: nCore parser exploded") {
 		t.Fatalf("err = %v", err)
 	}
@@ -503,7 +920,7 @@ func TestEnsurePanicBecomesError(t *testing.T) {
 	}
 
 	e.nc.panics.Store(false)
-	if _, err := e.store.Ensure(context.Background(), infoHash, sourceID); err != nil {
+	if _, err := e.ensure(context.Background(), infoHash, sourceID); err != nil {
 		t.Fatalf("later Ensure: %v", err)
 	}
 }
@@ -533,7 +950,7 @@ func TestAPIKeyMissing(t *testing.T) {
 	if !errors.As(err, &he) || he.Status != 500 || he.Message != msg {
 		t.Fatalf("APIKey err = %#v", err)
 	}
-	_, err = e.store.Ensure(context.Background(), infoHash, sourceID)
+	_, err = e.ensure(context.Background(), infoHash, sourceID)
 	if !errors.As(err, &he) || he.Status != 500 || he.Message != msg {
 		t.Fatalf("Ensure err = %#v", err)
 	}
@@ -550,14 +967,14 @@ func TestEnsureNeverLogsKey(t *testing.T) {
 
 	e := newEnv(t)
 	e.insertMapping(t, infoHash, 4, 1) // gone: logs a re-upload
-	if _, err := e.store.Ensure(context.Background(), infoHash, sourceID); err != nil {
+	if _, err := e.ensure(context.Background(), infoHash, sourceID); err != nil {
 		t.Fatal(err)
 	}
 	e.tb.set(func(f *fakeTorbox) { f.createErr = "ACTIVE_LIMIT" })
 	if _, err := e.db.Exec(`DELETE FROM torbox_torrents`); err != nil {
 		t.Fatal(err)
 	}
-	_, err := e.store.Ensure(context.Background(), "ffffffffffffffffffffffffffffffffffffffff", sourceID)
+	_, err := e.ensure(context.Background(), "ffffffffffffffffffffffffffffffffffffffff", sourceID)
 	if err == nil || strings.Contains(err.Error(), apiKey) {
 		t.Fatalf("err = %v", err)
 	}
@@ -600,9 +1017,9 @@ func TestStatsShape(t *testing.T) {
 	b, _ := json.Marshal(got)
 	want := `[` +
 		`{"infoHash":"2222222222222222222222222222222222222222","name":"Newer","progress":0.333,"size":1001,"downloaded":333,"path":"",` +
-		`"files":[{"name":"n.mkv","path":"Newer/n.mkv","size":1001,"progress":0.333}],"viewers":[],"source":"torbox"},` +
+		`"files":[{"name":"n.mkv","path":"Newer/n.mkv","size":1001,"progress":0.333}],"viewers":[],"source":"torbox","state":"downloading"},` +
 		`{"infoHash":"1111111111111111111111111111111111111111","name":"Older","progress":1,"size":103,"downloaded":103,"path":"",` +
-		`"files":[{"name":"a.mkv","path":"Older/a.mkv","size":100,"progress":1},{"name":"b.srt","path":"Older/b.srt","size":3,"progress":1}],"viewers":[],"source":"torbox"}` +
+		`"files":[{"name":"a.mkv","path":"Older/a.mkv","size":100,"progress":1},{"name":"b.srt","path":"Older/b.srt","size":3,"progress":1}],"viewers":[],"source":"torbox","state":"finished"}` +
 		`]`
 	if string(b) != want {
 		t.Fatalf("got  %s\nwant %s", b, want)

@@ -29,6 +29,7 @@ export function ConfigSettingsForm({ config }: { config: Configuration }) {
       },
       downloadTarget: config.downloadTarget,
       torboxApiKey: '',
+      torboxCleanup: { ...config.torboxCleanup },
     },
     onSubmit: async ({ value }) => {
       try {
@@ -66,6 +67,7 @@ export function ConfigSettingsForm({ config }: { config: Configuration }) {
                 deleteAfterHitnrun: 'deleteAfterHitnrun',
                 downloadTarget: 'downloadTarget',
                 torboxApiKey: 'torboxApiKey',
+                torboxCleanup: 'torboxCleanup',
               }}
               hasTorboxApiKey={config.hasTorboxApiKey}
             />

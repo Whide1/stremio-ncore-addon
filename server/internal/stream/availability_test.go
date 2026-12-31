@@ -78,7 +78,7 @@ func TestAvailability(t *testing.T) {
 			return m
 		}
 		tb := &slowTorbox{has: yes("a"), finished: yes("f1")}
-		a := newAvailability(tb)
+		a := NewAvailability(tb)
 		// ask checks both answers, how long each took and TorBox's calls,
 		// those of a background refresh included.
 		ask := func(step, key, hashes string, wantCached, wantFinished map[string]bool, wantWait time.Duration, wantCalls ...string) {
@@ -147,7 +147,7 @@ func TestAvailabilityRefreshesOnce(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		// The refresh for k is still running when k2 has its answer.
 		tb := &slowTorbox{finished: map[string]bool{"old": true}, extra: map[string]time.Duration{"k": 300 * time.Millisecond}}
-		a := newAvailability(tb)
+		a := NewAvailability(tb)
 		if _, err := a.FinishedHashes(t.Context(), "k"); err != nil {
 			t.Fatal(err)
 		}
@@ -169,6 +169,66 @@ func TestAvailabilityRefreshesOnce(t *testing.T) {
 		}
 		if got, _ := a.FinishedHashes(t.Context(), "k2"); !got["new"] || got["old"] {
 			t.Errorf("k2 after the old key's refresh = %v", got)
+		}
+	})
+}
+
+// A torrent somebody waits for shows as ready in the first list after TorBox
+// has it, and until then the lists ask TorBox each time.
+func TestAvailabilityOfAnUnfinishedTorrent(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		tb := &slowTorbox{finished: map[string]bool{"old": true}}
+		a := NewAvailability(tb)
+		list := func(step string, want bool, wantCalls int) {
+			t.Helper()
+			got, err := a.FinishedHashes(t.Context(), "k")
+			if err != nil || got["new"] != want {
+				t.Errorf("%s: ready = %v, %v, want %v", step, got["new"], err, want)
+			}
+			time.Sleep(time.Second)
+			if calls := tb.takeCalls(); len(calls) != wantCalls {
+				t.Errorf("%s: calls = %v, want %d", step, calls, wantCalls)
+			}
+		}
+		list("before the play", false, 1)
+		a.Unfinished("NEW")
+		list("downloading", false, 1)
+		list("still downloading", false, 1)
+		time.Sleep(5 * time.Minute)
+		tb.set(nil, map[string]bool{"old": true, "new": true}, nil)
+		list("downloaded", true, 1)
+		list("remembered again", true, 0)
+
+		// A torrent that never finishes is given up.
+		a.Unfinished("stuck")
+		list("stuck", true, 1)
+		time.Sleep(unfinishedMax)
+		list("the answer is too old", true, 1)
+		list("given up", true, 0)
+	})
+}
+
+// A refresh that asked before the torrent was finished ends after the list
+// that found it finished.
+func TestAvailabilityKeepsTheLaterAnswer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		tb := &slowTorbox{finished: map[string]bool{}, extra: map[string]time.Duration{}}
+		a := NewAvailability(tb)
+		_, _ = a.FinishedHashes(t.Context(), "k")
+		time.Sleep(2 * time.Minute)
+		tb.extra["k"] = time.Second
+		_, _ = a.FinishedHashes(t.Context(), "k") // starts the slow refresh
+		synctest.Wait()
+		time.Sleep(100 * time.Millisecond)
+		tb.extra = map[string]time.Duration{}
+		tb.set(nil, map[string]bool{"new": true}, nil)
+		a.Unfinished("new")
+		if got, _ := a.FinishedHashes(t.Context(), "k"); !got["new"] {
+			t.Fatal("the finished torrent is missing")
+		}
+		time.Sleep(5 * time.Second)
+		if got, _ := a.FinishedHashes(t.Context(), "k"); !got["new"] {
+			t.Error("the earlier question's answer replaced the later one")
 		}
 	})
 }

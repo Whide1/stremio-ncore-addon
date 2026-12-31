@@ -10,6 +10,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -96,8 +97,10 @@ type envelope struct {
 	Data    json.RawMessage `json:"data"`
 }
 
-// apiError is a failed TorBox call; code is TorBox's `error` field.
+// apiError is a failed TorBox call; code is TorBox's `error` field, empty when
+// the answer was not TorBox's (a gateway's page, for one).
 type apiError struct {
+	status       int
 	code, detail string
 }
 
@@ -157,7 +160,7 @@ func (c *Client) send(req *http.Request, hc *http.Client) (json.RawMessage, erro
 	var env envelope
 	decodeErr := json.NewDecoder(resp.Body).Decode(&env)
 	if resp.StatusCode < 200 || resp.StatusCode > 299 || decodeErr != nil || !env.Success {
-		ae := &apiError{}
+		ae := &apiError{status: resp.StatusCode}
 		if env.Error != nil {
 			ae.code = *env.Error
 		}
@@ -206,7 +209,7 @@ func (c *Client) FinishedHashes(ctx context.Context, key string) (_ map[string]b
 	ctx, span := telemetry.Start(ctx, "torbox.mylist")
 	defer func() { endOp(span, "mylist", start, err) }()
 	finished := map[string]bool{}
-	data, err := c.get(ctx, key, "/v1/api/torrents/mylist", nil)
+	data, err := c.get(ctx, key, "/v1/api/torrents/mylist", url.Values{"bypass_cache": {"true"}})
 	if err != nil {
 		var ae *apiError
 		if errors.As(err, &ae) && (ae.code == "ITEM_NOT_FOUND" || ae.code == "NOT_OWNER") {
@@ -243,7 +246,17 @@ type Torrent struct {
 	DownloadFinished bool
 	Progress         float64
 	DownloadState    string
-	Files            []File
+	// Active is TorBox's own flag: the torrent holds a slot (it downloads or
+	// seeds). A missing field reads as false.
+	Active bool
+	// CreatedAt is TorBox's created_at, zero when it is missing or unreadable.
+	CreatedAt time.Time
+	// AddedAt is the later of TorBox's created_at and cached_at, zero when it
+	// gave neither. AddedUnreadable: one of them is there but no readable time,
+	// so the torrent may be younger than it looks.
+	AddedAt         time.Time
+	AddedUnreadable bool
+	Files           []File
 }
 
 type apiTorrent struct {
@@ -253,6 +266,9 @@ type apiTorrent struct {
 	DownloadFinished *bool    `json:"download_finished"`
 	Progress         *float64 `json:"progress"`
 	DownloadState    *string  `json:"download_state"`
+	Active           *bool    `json:"active"`
+	CreatedAt        any      `json:"created_at"`
+	CachedAt         any      `json:"cached_at"`
 	Files            []struct {
 		ID        int64  `json:"id"`
 		Name      string `json:"name"`
@@ -278,10 +294,54 @@ func (t apiTorrent) toTorrent() Torrent {
 	if t.DownloadState != nil {
 		out.DownloadState = *t.DownloadState
 	}
+	if t.Active != nil {
+		out.Active = *t.Active
+	}
+	created, _ := t.CreatedAt.(string)
+	out.CreatedAt = parseTime(created)
+	for _, v := range []any{t.CreatedAt, t.CachedAt} {
+		if v == nil {
+			continue
+		}
+		s, _ := v.(string)
+		at := parseTime(s)
+		if at.IsZero() {
+			out.AddedUnreadable = true
+		} else if at.After(out.AddedAt) {
+			out.AddedAt = at
+		}
+	}
 	for _, f := range t.Files {
 		out.Files = append(out.Files, File{ID: f.ID, Name: f.Name, ShortName: f.ShortName, Size: f.Size})
 	}
 	return out
+}
+
+// Refused reports whether err is TorBox's own refusal of a call, which is then
+// known not to have changed anything. A transport failure, an answer without an
+// error code (a gateway's) or a server error proves nothing: TorBox may have
+// done the work.
+func Refused(err error) bool {
+	var ae *apiError
+	return errors.As(err, &ae) && ae.code != "" && ae.status < 500
+}
+
+// duplicate matches TorBox's ways of saying the torrent is already on the
+// account, active or queued.
+var duplicate = regexp.MustCompile(`(?i)exist|duplicate|already queued`)
+
+// IsDuplicate reports whether TorBox refused an upload because the torrent is
+// on the account already. It reads TorBox's own words only: the error message
+// also has the torrent's name.
+func IsDuplicate(err error) bool {
+	var ae *apiError
+	return errors.As(err, &ae) && (duplicate.MatchString(ae.code) || duplicate.MatchString(ae.detail))
+}
+
+// IsActiveLimit reports whether TorBox refused because every slot is taken.
+func IsActiveLimit(err error) bool {
+	var ae *apiError
+	return errors.As(err, &ae) && ae.code == "ACTIVE_LIMIT"
 }
 
 func isNotFound(err error) bool {
@@ -294,9 +354,20 @@ func isNull(data json.RawMessage) bool {
 	return len(d) == 0 || string(d) == "null"
 }
 
-// CreateTorrent uploads a .torrent file and returns TorBox's torrent id and
-// lowercased info hash.
-func (c *Client) CreateTorrent(ctx context.Context, key string, torrentFile []byte, name string) (int64, string, error) {
+// Created is what TorBox made of an uploaded torrent.
+type Created struct {
+	// TorrentID is the active torrent, or 0 when TorBox queued the upload
+	// because every slot is taken.
+	TorrentID int64
+	// QueuedID is the queue entry of a queued upload, or 0 when TorBox did
+	// not name it (ListQueued then has it).
+	QueuedID int64
+	// Hash is the lowercased info hash.
+	Hash string
+}
+
+// CreateTorrent uploads a .torrent file. TorBox starts it or queues it.
+func (c *Client) CreateTorrent(ctx context.Context, key string, torrentFile []byte, name string) (Created, error) {
 	action := `add torrent "` + name + `"`
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
@@ -317,26 +388,34 @@ func (c *Client) CreateTorrent(ctx context.Context, key string, torrentFile []by
 		err = mw.Close()
 	}
 	if err != nil {
-		return 0, "", failure(action, err)
+		return Created{}, failure(action, err)
 	}
 	req, err := c.newRequest(ctx, http.MethodPost, "/v1/api/torrents/createtorrent", nil, &buf)
 	if err != nil {
-		return 0, "", failure(action, err)
+		return Created{}, failure(action, err)
 	}
 	req.Header.Set("Authorization", "Bearer "+key)
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	data, err := c.send(req, c.httpWith(uploadTimeout))
 	if err != nil {
-		return 0, "", failure(action, err)
+		return Created{}, failure(action, err)
 	}
 	var created struct {
 		TorrentID int64  `json:"torrent_id"`
+		QueuedID  int64  `json:"queued_id"`
 		Hash      string `json:"hash"`
 	}
 	if isNull(data) || json.Unmarshal(data, &created) != nil {
-		return 0, "", &httpx.Error{Status: http.StatusBadGateway, Message: "TorBox failed to " + action}
+		return Created{}, &httpx.Error{Status: http.StatusBadGateway, Message: "TorBox failed to " + action}
 	}
-	return created.TorrentID, strings.ToLower(created.Hash), nil
+	out := Created{Hash: strings.ToLower(created.Hash)}
+	switch {
+	case created.TorrentID > 0:
+		out.TorrentID = created.TorrentID
+	case created.QueuedID > 0:
+		out.QueuedID = created.QueuedID
+	}
+	return out, nil
 }
 
 // GetTorrent returns the torrent, or nil when TorBox does not know it.
@@ -390,6 +469,32 @@ func (c *Client) ListTorrents(ctx context.Context, key string) ([]Torrent, error
 	return out, nil
 }
 
+// ListAll returns all the user's torrents, bypassing TorBox's cache. Unlike
+// ListTorrents, an answer that is not a list of torrents is an error: the
+// cleanup must not take it for an account without torrents.
+func (c *Client) ListAll(ctx context.Context, key string) ([]Torrent, error) {
+	const action = "list torrents"
+	data, err := c.get(ctx, key, "/v1/api/torrents/mylist", url.Values{"bypass_cache": {"true"}})
+	if err != nil {
+		if isNotFound(err) {
+			return nil, nil
+		}
+		return nil, failure(action, err)
+	}
+	if isNull(data) {
+		return nil, nil
+	}
+	var items []apiTorrent
+	if err := json.Unmarshal(data, &items); err != nil {
+		return nil, &httpx.Error{Status: http.StatusBadGateway, Message: "TorBox failed to " + action, Cause: err}
+	}
+	out := make([]Torrent, 0, len(items))
+	for _, it := range items {
+		out = append(out, it.toTorrent())
+	}
+	return out, nil
+}
+
 // FindTorrentByHash returns the user's torrent with the info hash (any case),
 // or nil.
 func (c *Client) FindTorrentByHash(ctx context.Context, key, hash string) (*Torrent, error) {
@@ -404,6 +509,126 @@ func (c *Client) FindTorrentByHash(ctx context.Context, key, hash string) (*Torr
 		}
 	}
 	return nil, nil
+}
+
+// Queued is a torrent waiting for a free slot. It is not in ListTorrents, and
+// its ID is a queue id, not a torrent id.
+type Queued struct {
+	ID         int64
+	Hash, Name string    // Hash is lowercased
+	CreatedAt  time.Time // zero when TorBox gave no readable time
+}
+
+// ListQueued returns the user's queued torrents, bypassing TorBox's cache.
+func (c *Client) ListQueued(ctx context.Context, key string) ([]Queued, error) {
+	const action = "list queued torrents"
+	data, err := c.get(ctx, key, "/v1/api/queued/getqueued", url.Values{
+		"type":         {"torrent"},
+		"bypass_cache": {"true"},
+	})
+	if err != nil {
+		if isNotFound(err) {
+			return nil, nil
+		}
+		return nil, failure(action, err)
+	}
+	if isNull(data) {
+		return nil, nil
+	}
+	var items []struct {
+		ID        int64  `json:"id"`
+		Hash      string `json:"hash"`
+		Name      string `json:"name"`
+		CreatedAt any    `json:"created_at"`
+	}
+	// Unlike the other lists, an odd answer is an error: read as an empty
+	// queue, it would make a queued torrent look missing.
+	if err := json.Unmarshal(data, &items); err != nil {
+		return nil, &httpx.Error{Status: http.StatusBadGateway, Message: "TorBox failed to " + action, Cause: err}
+	}
+	out := make([]Queued, 0, len(items))
+	for _, it := range items {
+		if it.ID <= 0 {
+			continue // cannot be controlled
+		}
+		at, _ := it.CreatedAt.(string)
+		out = append(out, Queued{ID: it.ID, Hash: strings.ToLower(it.Hash), Name: it.Name, CreatedAt: parseTime(at)})
+	}
+	return out, nil
+}
+
+// parseTime reads a TorBox timestamp, with or without a zone (then UTC).
+func parseTime(s string) time.Time {
+	for _, layout := range []string{time.RFC3339, "2006-01-02T15:04:05"} {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t
+		}
+	}
+	return time.Time{}
+}
+
+// QueueOp is an operation of ControlQueued.
+type QueueOp string
+
+const (
+	QueueStart  QueueOp = "start"
+	QueueDelete QueueOp = "delete"
+)
+
+// ControlQueued starts or deletes one queued torrent.
+func (c *Client) ControlQueued(ctx context.Context, key string, queuedID int64, op QueueOp) error {
+	action := string(op) + " queued torrent " + strconv.FormatInt(queuedID, 10)
+	if queuedID <= 0 || (op != QueueStart && op != QueueDelete) {
+		return errors.New("refusing to " + action)
+	}
+	return c.control(ctx, key, "/v1/api/queued/controlqueued", action, struct {
+		QueuedID  int64   `json:"queued_id"`
+		Operation QueueOp `json:"operation"`
+	}{queuedID, op})
+}
+
+// StopSeeding stops seeding one torrent, which frees its slot and keeps its
+// files.
+func (c *Client) StopSeeding(ctx context.Context, key string, torrentID int64) error {
+	action := "stop seeding torrent " + strconv.FormatInt(torrentID, 10)
+	if torrentID <= 0 {
+		return errors.New("refusing to " + action)
+	}
+	return c.control(ctx, key, "/v1/api/torrents/controltorrent", action, struct {
+		TorrentID int64  `json:"torrent_id"`
+		Operation string `json:"operation"`
+	}{torrentID, "stop_seeding"})
+}
+
+// DeleteTorrent deletes one active torrent and its files from the account.
+func (c *Client) DeleteTorrent(ctx context.Context, key string, torrentID int64) error {
+	action := "delete torrent " + strconv.FormatInt(torrentID, 10)
+	if torrentID <= 0 {
+		return errors.New("refusing to " + action)
+	}
+	return c.control(ctx, key, "/v1/api/torrents/controltorrent", action, struct {
+		TorrentID int64  `json:"torrent_id"`
+		Operation string `json:"operation"`
+	}{torrentID, "delete"})
+}
+
+// control POSTs an operation on one item. The bodies never have TorBox's
+// "all" field, which applies the operation to the whole account.
+func (c *Client) control(ctx context.Context, key, path, action string, body any) error {
+	b, err := json.Marshal(body)
+	if err != nil {
+		return failure(action, err)
+	}
+	req, err := c.newRequest(ctx, http.MethodPost, path, nil, bytes.NewReader(b))
+	if err != nil {
+		return failure(action, err)
+	}
+	req.Header.Set("Authorization", "Bearer "+key)
+	req.Header.Set("Content-Type", "application/json")
+	if _, err := c.send(req, c.http()); err != nil {
+		return failure(action, err)
+	}
+	return nil
 }
 
 // DownloadLink returns a CDN link for one file. The request URL carries the

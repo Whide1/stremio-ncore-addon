@@ -242,11 +242,15 @@ type fakeSource struct {
 	sizeCalls []string
 	views     []string // "<userID>/<infoHash>"
 	viewErr   error
+	onView    func(ctx context.Context) error // when set, answers RecordView
 }
 
-func (f *fakeSource) RecordView(_ context.Context, userID int64, infoHash string) error {
+func (f *fakeSource) RecordView(ctx context.Context, userID int64, infoHash string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.onView != nil {
+		return f.onView(ctx)
+	}
 	f.views = append(f.views, strconv.FormatInt(userID, 10)+"/"+infoHash)
 	return f.viewErr
 }

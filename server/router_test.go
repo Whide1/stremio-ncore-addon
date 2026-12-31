@@ -26,6 +26,7 @@ import (
 	"github.com/Whide1/stremio-ncore-addon/server/internal/ncore"
 	"github.com/Whide1/stremio-ncore-addon/server/internal/stream"
 	"github.com/Whide1/stremio-ncore-addon/server/internal/torbox"
+	"github.com/Whide1/stremio-ncore-addon/server/internal/torboxstore"
 	"github.com/Whide1/stremio-ncore-addon/server/internal/torrentengine"
 	"github.com/Whide1/stremio-ncore-addon/server/internal/torrentfile"
 	"github.com/Whide1/stremio-ncore-addon/server/internal/torrentstore"
@@ -244,7 +245,7 @@ func TestSetupLoginMeEndToEnd(t *testing.T) {
 		return rec
 	}
 	setup := `{"localIp":"10.0.0.5","remoteUrl":"","deleteAfterHitnrun":{"enabled":true,"cron":"0 3 * * *"},` +
-		`"downloadTarget":"local","torboxApiKey":"","admin":{"username":"root","password":"root-pass",` +
+		`"downloadTarget":"local","torboxApiKey":"",` + testCleanup + `,"admin":{"username":"root","password":"root-pass",` +
 		`"preferredLanguage":"en","preferredResolutions":["1080P"]}}`
 	if rec := do("POST", "/api/config", setup, nil); rec.Code != http.StatusCreated {
 		t.Fatalf("setup = %d %s", rec.Code, rec.Body)
@@ -389,15 +390,18 @@ func engineStore(t *testing.T, d *sql.DB, dir string, nc torrentstore.NcoreSourc
 // torrentsRouter is fixtureRouter with a torrent store.
 func torrentsRouter(d *sql.DB, store *torrentstore.Store) http.Handler {
 	users := &user.Store{DB: d}
+	conf := &config.Store{DB: d, Users: users, HTTPSPort: 3443, LocalIPHostname: "local-ip.medicmobile.org"}
+	tb := &torbox.Client{BaseURL: "http://127.0.0.1:1"}
 	return newRouter(Deps{
-		Auth:     &auth.Auth{Users: users, Sessions: &auth.Sessions{DB: d}},
-		Users:    users,
-		Config:   &config.Store{DB: d, Users: users, HTTPSPort: 3443, LocalIPHostname: "local-ip.medicmobile.org"},
-		Torbox:   &torbox.Client{BaseURL: "http://127.0.0.1:1"},
-		Ncore:    ncore.New("http://127.0.0.1:1", "u", "p"),
-		Cinemeta: &stream.Cinemeta{BaseURL: "http://127.0.0.1:1"},
-		Torrents: store,
-		Web:      testWeb,
+		Auth:        &auth.Auth{Users: users, Sessions: &auth.Sessions{DB: d}},
+		Users:       users,
+		Config:      conf,
+		Torbox:      tb,
+		Ncore:       ncore.New("http://127.0.0.1:1", "u", "p"),
+		Cinemeta:    &stream.Cinemeta{BaseURL: "http://127.0.0.1:1"},
+		Torrents:    store,
+		TorboxStore: &torboxstore.Store{DB: d, Torbox: tb, Config: conf},
+		Web:         testWeb,
 	})
 }
 
@@ -489,7 +493,7 @@ func TestSetupNotifiesConfigChange(t *testing.T) {
 	var got []*config.Config
 	h := testRouterWith(t, func(c *config.Config) { got = append(got, c) })
 	setup := `{"localIp":"10.0.0.5","remoteUrl":"","deleteAfterHitnrun":{"enabled":true,"cron":"0 3 * * *"},` +
-		`"downloadTarget":"local","torboxApiKey":"","admin":{"username":"root","password":"root-pass",` +
+		`"downloadTarget":"local","torboxApiKey":"",` + testCleanup + `,"admin":{"username":"root","password":"root-pass",` +
 		`"preferredLanguage":"en","preferredResolutions":["1080P"]}}`
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("POST", "/api/config", strings.NewReader(setup)))
@@ -529,3 +533,6 @@ func TestStartupAppliesStoredConfig(t *testing.T) {
 		t.Errorf("configured db: got %+v", f.got)
 	}
 }
+
+// testCleanup is the torboxCleanup member of a config request.
+const testCleanup = `"torboxCleanup":{"filmKeepHours":12,"seriesKeepDays":14,"queueKeepHours":24,"stopSeedingSeries":true}`

@@ -4,6 +4,13 @@ import { z } from 'zod/v4';
 
 import { createUserSchema } from './user';
 
+export const torboxCleanupSchema = z.object({
+  filmKeepHours: z.number().int().min(6).max(720),
+  seriesKeepDays: z.number().int().min(1).max(365),
+  queueKeepHours: z.number().int().min(1).max(720),
+  stopSeedingSeries: z.boolean(),
+});
+
 const baseConfigSchema = z.object({
   localIp: z.ipv4(),
   remoteUrl: z.url().or(z.literal('')),
@@ -25,6 +32,7 @@ const baseConfigSchema = z.object({
   downloadTarget: z.enum(downloadTargetValues),
   // Empty string means no new key (on update: keep the stored key)
   torboxApiKey: z.string().trim(),
+  torboxCleanup: torboxCleanupSchema,
 });
 
 export const createConfigSchema = baseConfigSchema.refine(

@@ -17,13 +17,15 @@ const (
 	availabilityMax = 10 * time.Minute
 	// refreshTimeout bounds a background refresh.
 	refreshTimeout = 30 * time.Second
+	// unfinishedMax is how long a torrent is waited for (see Unfinished).
+	unfinishedMax = 24 * time.Hour
 )
 
-// availability remembers for a short time what TorBox answered for the
+// Availability remembers for a short time what TorBox answered for the
 // stream list, because each call takes TorBox about 200 ms. It only decides
 // the "cached" mark and the order of streams: playback asks TorBox itself.
 // Errors are not remembered. Only answers for the last used key are kept.
-type availability struct {
+type Availability struct {
 	next TorboxLookup
 
 	mu         sync.Mutex
@@ -32,6 +34,8 @@ type availability struct {
 	finished   map[string]bool         // replaced, never changed
 	finishedAt time.Time
 	refreshing map[string]bool // running background refreshes, by name
+	// unfinished are torrents that are on their way, and when that was noted.
+	unfinished map[string]time.Time
 }
 
 type cachedAnswer struct {
@@ -39,10 +43,23 @@ type cachedAnswer struct {
 	at     time.Time
 }
 
-func newAvailability(next TorboxLookup) *availability { return &availability{next: next} }
+// NewAvailability returns a TorboxLookup that asks next and remembers.
+func NewAvailability(next TorboxLookup) *Availability {
+	return &Availability{next: next, unfinished: map[string]time.Time{}}
+}
+
+// Unfinished notes that TorBox was still downloading a torrent, or had it in
+// the queue, when somebody wanted to play it. Until TorBox lists it as
+// finished, remembered downloads are not used, so that the next stream list
+// shows it as ready as soon as it is.
+func (a *Availability) Unfinished(infoHash string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.unfinished[strings.ToLower(infoHash)] = time.Now()
+}
 
 // useKey drops everything when the key changed. The caller holds mu.
-func (a *availability) useKey(key string) {
+func (a *Availability) useKey(key string) {
 	if a.cached == nil || a.key != key {
 		a.key = key
 		a.cached, a.refreshing = map[string]cachedAnswer{}, map[string]bool{}
@@ -52,7 +69,7 @@ func (a *availability) useKey(key string) {
 
 // CheckCached returns which of the hashes TorBox has cached. It waits for
 // TorBox only when a hash has no usable answer.
-func (a *availability) CheckCached(ctx context.Context, key string, hashes []string) (map[string]bool, error) {
+func (a *Availability) CheckCached(ctx context.Context, key string, hashes []string) (map[string]bool, error) {
 	now := time.Now()
 	known := map[string]bool{}
 	var old []string // no answer, or no longer fresh
@@ -94,7 +111,7 @@ func (a *availability) CheckCached(ctx context.Context, key string, hashes []str
 	return known, nil
 }
 
-func (a *availability) askCached(ctx context.Context, key string, hashes []string) (map[string]bool, error) {
+func (a *Availability) askCached(ctx context.Context, key string, hashes []string) (map[string]bool, error) {
 	got, err := a.next.CheckCached(ctx, key, hashes)
 	if err != nil {
 		return nil, err
@@ -112,12 +129,14 @@ func (a *availability) askCached(ctx context.Context, key string, hashes []strin
 }
 
 // FinishedHashes returns the user's finished TorBox downloads.
-func (a *availability) FinishedHashes(ctx context.Context, key string) (map[string]bool, error) {
+func (a *Availability) FinishedHashes(ctx context.Context, key string) (map[string]bool, error) {
 	a.mu.Lock()
 	a.useKey(key)
 	finished, age := a.finished, time.Since(a.finishedAt)
+	maps.DeleteFunc(a.unfinished, func(_ string, at time.Time) bool { return time.Since(at) >= unfinishedMax })
+	waiting := len(a.unfinished) > 0
 	a.mu.Unlock()
-	if finished == nil || age >= availabilityMax {
+	if finished == nil || age >= availabilityMax || waiting {
 		return a.askFinished(ctx, key)
 	}
 	if age >= availabilityFresh {
@@ -129,15 +148,18 @@ func (a *availability) FinishedHashes(ctx context.Context, key string) (map[stri
 	return finished, nil
 }
 
-func (a *availability) askFinished(ctx context.Context, key string) (map[string]bool, error) {
+func (a *Availability) askFinished(ctx context.Context, key string) (map[string]bool, error) {
+	asked := time.Now()
 	got, err := a.next.FinishedHashes(ctx, key)
 	if err != nil {
 		return nil, err
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.key == key {
-		a.finished, a.finishedAt = got, time.Now()
+	// A slow refresh must not replace the answer to a later question.
+	if a.key == key && !asked.Before(a.finishedAt) {
+		a.finished, a.finishedAt = got, asked
+		maps.DeleteFunc(a.unfinished, func(h string, _ time.Time) bool { return got[h] })
 	}
 	return got, nil
 }
@@ -145,7 +167,7 @@ func (a *availability) askFinished(ctx context.Context, key string) (map[string]
 // refresh runs ask in the background, unless a refresh of that name is
 // already running. It has its own context, so it outlives the request and
 // its spans do not stretch the request's trace.
-func (a *availability) refresh(key, name string, ask func(context.Context) error) {
+func (a *Availability) refresh(key, name string, ask func(context.Context) error) {
 	a.mu.Lock()
 	running := a.refreshing
 	if a.key != key || running[name] {

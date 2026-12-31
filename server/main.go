@@ -22,6 +22,7 @@ import (
 	"github.com/Whide1/stremio-ncore-addon/server/internal/logging"
 	"github.com/Whide1/stremio-ncore-addon/server/internal/manifest"
 	"github.com/Whide1/stremio-ncore-addon/server/internal/ncore"
+	"github.com/Whide1/stremio-ncore-addon/server/internal/playback"
 	"github.com/Whide1/stremio-ncore-addon/server/internal/scheduler"
 	"github.com/Whide1/stremio-ncore-addon/server/internal/stream"
 	"github.com/Whide1/stremio-ncore-addon/server/internal/telemetry"
@@ -129,6 +130,15 @@ func run() error {
 	stopping, stopStreams := context.WithCancel(context.Background())
 	defer stopStreams()
 
+	// Shares the store's nCore source: one nCore client per process. The
+	// cleanup reads nCore's hit'n'run page through the same client.
+	tbStore := &torboxstore.Store{DB: database, Torbox: torboxClient, Config: configStore, Ncore: store.Ncore, Hitnrun: ncoreClient}
+	// Runs at startup, hourly and when a play finds its torrent queued; it
+	// stops, and is waited for, before the database closes.
+	cleanup := tbStore.StartCleanup(context.Background())
+	// Works on after a canceled play; waited for like the cleanup.
+	finisher := playback.NewFinisher()
+
 	handler := newRouter(Deps{
 		Auth:           &auth.Auth{Users: users, Sessions: &auth.Sessions{DB: database}},
 		Users:          users,
@@ -138,10 +148,11 @@ func run() error {
 		Cinemeta:       &stream.Cinemeta{BaseURL: cfg.CinemetaURL, HTTP: &http.Client{Timeout: 10 * time.Second}},
 		Torrents:       store,
 		OnConfigChange: sched.Apply,
-		// Shares the store's nCore source: one nCore client per process.
-		TorboxStore: &torboxstore.Store{DB: database, Torbox: torboxClient, Config: configStore, Ncore: store.Ncore},
-		Stopping:    stopping,
-		Web:         webHandler(cfg),
+		TorboxStore:    tbStore,
+		OnQueued:       cleanup.OnQueued,
+		Finisher:       finisher,
+		Stopping:       stopping,
+		Web:            webHandler(cfg),
 	})
 	httpSrv := &http.Server{
 		Addr:              fmt.Sprintf(":%d", cfg.Port),
@@ -198,6 +209,8 @@ func run() error {
 		stopStreams:      stopStreams,
 		cancelBackground: cancelBackground,
 		stopScheduler:    sched.Stop,
+		stopCleanup:      cleanup.Stop,
+		stopFinisher:     finisher.Stop,
 		servers:          []server{httpSrv, httpsSrv},
 		background:       bgDone,
 		closeEngine:      engine.Close,

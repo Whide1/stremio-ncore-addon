@@ -52,9 +52,30 @@ func (f *fakeAdmin) Delete(_ context.Context, h string) error {
 }
 
 type fakeTorboxStats struct {
-	stats []torrentstore.Summary
-	err   error
-	calls int
+	stats       []torrentstore.Summary
+	err         error
+	calls       int
+	unnecessary []torrentstore.Unnecessary
+	result      torrentstore.DeleteResult
+	deleteErr   error
+	unnecCalls  int
+	delUnnec    int
+	deleted     []string
+}
+
+func (f *fakeTorboxStats) Unnecessary(context.Context) ([]torrentstore.Unnecessary, error) {
+	f.unnecCalls++
+	return f.unnecessary, f.err
+}
+
+func (f *fakeTorboxStats) DeleteUnnecessary(context.Context) (torrentstore.DeleteResult, error) {
+	f.delUnnec++
+	return f.result, f.err
+}
+
+func (f *fakeTorboxStats) Delete(_ context.Context, h string) error {
+	f.deleted = append(f.deleted, h)
+	return f.deleteErr
 }
 
 func (f *fakeTorboxStats) Stats(context.Context) ([]torrentstore.Summary, error) {
@@ -183,8 +204,40 @@ func TestUnnecessaryTorbox(t *testing.T) {
 	}
 	e.setTarget(t, "torbox")
 	w = e.do("GET", "/api/torrents/unnecessary", admin)
-	if strings.TrimSpace(w.Body.String()) != "[]" || e.f.unnecCalls != 1 {
-		t.Errorf("torbox = %s (calls %d)", w.Body, e.f.unnecCalls)
+	if strings.TrimSpace(w.Body.String()) != "[]" || e.f.unnecCalls != 1 || e.tb.unnecCalls != 1 {
+		t.Errorf("torbox = %s (calls %d, torbox %d)", w.Body, e.f.unnecCalls, e.tb.unnecCalls)
+	}
+	e.tb.unnecessary = []torrentstore.Unnecessary{{InfoHash: "t", Name: "T"}}
+	w = e.do("GET", "/api/torrents/unnecessary", admin)
+	if w.Code != 200 || strings.TrimSpace(w.Body.String()) != `[{"infoHash":"t","name":"T"}]` {
+		t.Errorf("torbox list = %d %s", w.Code, w.Body)
+	}
+}
+
+func TestDeleteUnnecessaryTorbox(t *testing.T) {
+	e := adminSetup(t)
+	e.setTarget(t, "torbox")
+	admin := e.login(t, "admin", "admin-pass")
+	w := e.do("DELETE", "/api/torrents/unnecessary", admin)
+	if w.Code != 200 || strings.TrimSpace(w.Body.String()) != `{"deleted":[],"failed":[]}` {
+		t.Fatalf("got %d %s", w.Code, w.Body)
+	}
+	if e.tb.delUnnec != 1 || e.f.delUnnecCall != 0 {
+		t.Fatalf("torbox %d, local %d", e.tb.delUnnec, e.f.delUnnecCall)
+	}
+}
+
+func TestDeleteTorrentTorbox(t *testing.T) {
+	e := adminSetup(t)
+	e.setTarget(t, "torbox")
+	admin := e.login(t, "admin", "admin-pass")
+	w := e.do("DELETE", "/api/torrents/info-hash", admin)
+	if w.Code != 200 || len(e.tb.deleted) != 1 || e.tb.deleted[0] != "info-hash" || len(e.f.deleted) != 0 {
+		t.Fatalf("got %d %s (%v, local %v)", w.Code, w.Body, e.tb.deleted, e.f.deleted)
+	}
+	e.tb.deleteErr = httpx.Errorf(404, "Torrent not found")
+	if w := e.do("DELETE", "/api/torrents/info-hash", admin); w.Code != 404 || w.Body.String() != "Torrent not found" {
+		t.Fatalf("got %d %q", w.Code, w.Body)
 	}
 }
 

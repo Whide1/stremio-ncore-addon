@@ -33,7 +33,7 @@ const (
 
 var (
 	_ TorboxPlayer = (*torboxstore.Store)(nil)
-	_ TorboxStats  = (*torboxstore.Store)(nil)
+	_ TorboxAdmin  = (*torboxstore.Store)(nil)
 )
 
 // --- FindFile ----------------------------------------------------------------
@@ -94,20 +94,35 @@ func TestClientIP(t *testing.T) {
 type fakePlayer struct {
 	mu      sync.Mutex
 	tor     *torbox.Torrent
+	queued  int64 // when tor is nil; 0 means not on the account
 	err     error
 	keyErr  error
-	calls   []string // "<infoHash>/<sourceID>"
+	calls   []string // "<infoHash>/<sourceID>", with "/lookup" when uploading is not allowed
 	onEnter func()
+	// lastVideos are the SetLastVideo calls, "<infoHash> <video id>".
+	lastVideos   []string
+	lastVideoErr error
 }
 
-func (f *fakePlayer) Ensure(_ context.Context, infoHash, sourceID string) (*torbox.Torrent, error) {
+func (f *fakePlayer) Ensure(_ context.Context, infoHash, sourceID string, allowUpload bool) (torboxstore.Result, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.onEnter != nil {
 		f.onEnter()
 	}
-	f.calls = append(f.calls, infoHash+"/"+sourceID)
-	return f.tor, f.err
+	call := infoHash + "/" + sourceID
+	if !allowUpload {
+		call += "/lookup"
+	}
+	f.calls = append(f.calls, call)
+	return torboxstore.Result{Torrent: f.tor, QueuedID: f.queued}, f.err
+}
+
+func (f *fakePlayer) SetLastVideo(_ context.Context, infoHash, videoID string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.lastVideos = append(f.lastVideos, infoHash+" "+videoID)
+	return f.lastVideoErr
 }
 
 func (f *fakePlayer) APIKey(context.Context) (string, error) {
@@ -430,5 +445,27 @@ func TestTorboxLogsTimings(t *testing.T) {
 		if strings.Contains(logs.String(), secret) {
 			t.Errorf("logs contain %q", secret)
 		}
+	}
+}
+
+func TestTorboxStoresTheLastVideoAfterEnsure(t *testing.T) {
+	g := newTorboxRig(t, nil)
+	g.tp.tor = finishedTorrent()
+	g.do("GET", streamURL(aliceToken, nil), nil)
+	if want := lowerHash + " tt1234567"; len(g.tp.lastVideos) != 1 || g.tp.lastVideos[0] != want {
+		t.Fatalf("lastVideos = %v", g.tp.lastVideos)
+	}
+	// A failing Ensure stores nothing, and a failing store does not fail the play.
+	g2 := newTorboxRig(t, nil)
+	g2.tp.err = httpx.Errorf(502, "TorBox down")
+	g2.do("GET", streamURL(aliceToken, nil), nil)
+	if len(g2.tp.lastVideos) != 0 {
+		t.Fatalf("stored after a failed Ensure: %v", g2.tp.lastVideos)
+	}
+	g3 := newTorboxRig(t, nil)
+	g3.tp.tor = finishedTorrent()
+	g3.tp.lastVideoErr = errors.New("db locked")
+	if w := g3.do("GET", streamURL(aliceToken, nil), nil); w.Code != 302 {
+		t.Fatalf("got %d", w.Code)
 	}
 }

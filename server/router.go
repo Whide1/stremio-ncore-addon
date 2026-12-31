@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -33,6 +34,10 @@ type Deps struct {
 	Torrents *torrentstore.Store
 	// TorboxStore plays and lists torrents in TorBox mode.
 	TorboxStore *torboxstore.Store
+	// OnQueued is called when a play finds its TorBox torrent in the queue.
+	OnQueued func(infoHash string, requested time.Time)
+	// Finisher finishes canceled TorBox plays; see playback.PlayDeps.
+	Finisher *playback.Finisher
 	// OnConfigChange is called after setup and update save the config.
 	OnConfigChange func(*config.Config)
 	// Stopping is canceled first on shutdown; playback GETs end then. Nil
@@ -66,10 +71,12 @@ func newRouter(d Deps) http.Handler {
 		r.Route("/users", userapi.Routes(d.Auth, d.Users))
 		config.Routes(d.Auth, d.Config, d.Torbox, d.OnConfigChange)(r)
 		config.IssuesRoute(d.Auth, d.Config, d.Torbox, d.Ncore)(r)
-		stream.Routes(d.Auth, d.Config, d.Ncore, d.Torbox, d.Cinemeta)(r)
+		availability := stream.NewAvailability(d.Torbox)
+		stream.Routes(d.Auth, d.Config, d.Ncore, availability, d.Cinemeta)(r)
 		playback.Routes(playback.PlayDeps{
 			Auth: d.Auth, Config: d.Config, Torrents: d.Torrents,
-			Torbox: d.TorboxStore, TorboxClient: d.Torbox, Stopping: d.Stopping,
+			Torbox: d.TorboxStore, TorboxClient: d.Torbox, Stopping: d.Stopping, OnQueued: d.OnQueued, Finisher: d.Finisher,
+			OnUnfinished: availability.Unfinished,
 		})(r)
 		playback.AdminRoutes(d.Auth, d.Config, d.Torrents, d.TorboxStore)(r)
 	})

@@ -5,7 +5,7 @@ import { CreateUserFields } from '@client/components/form/field-groups/create-us
 import { Card } from '@client/components/ui/card';
 import { api, unwrap } from '@client/integrations/api';
 import { isConfiguredQueryOptions } from '@client/integrations/tanstack-query/queries/config';
-import { type DownloadTarget } from '@client/shared/config';
+import { defaultTorboxCleanup, type DownloadTarget } from '@client/shared/config';
 import {
   createConfigSchema,
   type CreateConfigRequest,
@@ -69,6 +69,7 @@ function RouteComponent() {
       },
       downloadTarget: 'local' as DownloadTarget,
       torboxApiKey: '',
+      torboxCleanup: { ...defaultTorboxCleanup },
       admin: {
         username: '',
         password: '',
@@ -123,6 +124,7 @@ function RouteComponent() {
                 deleteAfterHitnrun: 'deleteAfterHitnrun',
                 downloadTarget: 'downloadTarget',
                 torboxApiKey: 'torboxApiKey',
+                torboxCleanup: 'torboxCleanup',
               }}
             />
           </Card>

@@ -11,11 +11,12 @@ import { DeletionResultsModal } from './deletion-results-modal';
 
 export function DeleteUnnecessaryTorrents({
   count,
-  isDisabled = false,
+  isTorbox = false,
 }: {
   /** How many torrents the server reports as unnecessary. */
   count: number;
-  isDisabled?: boolean;
+  /** The torrents are on TorBox: the cleanup deletes by the TorBox rules. */
+  isTorbox?: boolean;
 }) {
   const queryClient = useQueryClient();
   const deleteMutation = useMutation({
@@ -63,7 +64,7 @@ export function DeleteUnnecessaryTorrents({
         variant="outline"
         size="sm"
         onClick={() => setOpen(true)}
-        disabled={isDisabled || count === 0 || deleteMutation.isPending}
+        disabled={count === 0 || deleteMutation.isPending}
       >
         <BrushCleaningIcon aria-hidden="true" />
         Clean up{count > 0 ? ` (${count})` : ''}
@@ -73,7 +74,11 @@ export function DeleteUnnecessaryTorrents({
         open={isOpen && deleteMutation.data === undefined}
         onOpenChange={setOpen}
         title={`Delete ${count} unnecessary ${noun}?`}
-        description="nCore no longer requires seeding them and nobody has watched them in the last two hours. Their files are removed from this server. This cannot be undone."
+        description={
+          isTorbox
+            ? 'nCore no longer requires seeding them and nobody has played them for long enough, or they are queued and nobody asked for them. They are deleted from TorBox, with their files. This cannot be undone.'
+            : 'nCore no longer requires seeding them and nobody has watched them in the last two hours. Their files are removed from this server. This cannot be undone.'
+        }
         confirmLabel={`Delete ${noun}`}
         onConfirm={deleteUnnecessaryTorrents}
         isPending={deleteMutation.isPending}

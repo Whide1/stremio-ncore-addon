@@ -21,13 +21,18 @@ export const Route = createFileRoute('/_configured/_authenticated/torrents/')({
 });
 
 const REFRESH_INTERVAL_MS = 5_000;
+/** Listing them makes the server read nCore's pages; deleting refreshes the list at once. */
+const UNNECESSARY_STALE_MS = 5 * 60_000;
 
 function RouteComponent() {
   const query = useQuery({
     ...torrentsQueryOptions,
     refetchInterval: REFRESH_INTERVAL_MS,
   });
-  const unnecessaryTorrentsQuery = useQuery(unnecessaryTorrentsQueryOptions);
+  const unnecessaryTorrentsQuery = useQuery({
+    ...unnecessaryTorrentsQueryOptions,
+    staleTime: UNNECESSARY_STALE_MS,
+  });
   const unnecessaryInfoHashes = useMemo(
     () => new Set(unnecessaryTorrentsQuery.data?.map((torrent) => torrent.infoHash)),
     [unnecessaryTorrentsQuery.data],
@@ -50,7 +55,7 @@ function RouteComponent() {
           torrents && (
             <DeleteUnnecessaryTorrents
               count={unnecessaryInfoHashes.size}
-              isDisabled={torrents.every((torrent) => torrent.source === 'torbox')}
+              isTorbox={torrents.some((torrent) => torrent.source === 'torbox')}
             />
           )
         }

@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Whide1/stremio-ncore-addon/server/internal/httpx"
 )
@@ -124,7 +125,7 @@ func TestCheckCachedNullData(t *testing.T) {
 
 func TestFinishedHashes(t *testing.T) {
 	c := newSrv(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/v1/api/torrents/mylist" || r.URL.RawQuery != "" {
+		if r.URL.Path != "/v1/api/torrents/mylist" || r.URL.RawQuery != "bypass_cache=true" {
 			t.Errorf("bad request %s", r.URL)
 		}
 		_, _ = w.Write([]byte(`{"success":true,"data":[{"hash":"ABC","download_finished":true},{"hash":"def","download_finished":false},{"hash":"ghi"}]}`))
@@ -287,6 +288,52 @@ func TestListTorrents(t *testing.T) {
 	}
 }
 
+func TestTorrentActiveFlag(t *testing.T) {
+	c := newSrv(t, jsonReply(200, `{"success":true,"data":[{"id":1,"hash":"AA","active":true},{"id":2,"hash":"BB","active":false},{"id":3,"hash":"CC"}]}`))
+	got, err := c.ListAll(context.Background(), "KEY")
+	if err != nil || len(got) != 3 {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	// Not said means not active: a missing field must never count as freed.
+	if !got[0].Active || got[1].Active || got[2].Active {
+		t.Fatalf("active = %v %v %v", got[0].Active, got[1].Active, got[2].Active)
+	}
+}
+
+func TestListAll(t *testing.T) {
+	c := newSrv(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/api/torrents/mylist" || r.URL.Query().Get("bypass_cache") != "true" || r.URL.Query().Has("id") {
+			t.Errorf("bad request %s", r.URL)
+		}
+		_, _ = w.Write([]byte(`{"success":true,"data":[{"id":1,"hash":"AA","name":"a"}]}`))
+	})
+	if got, err := c.ListAll(context.Background(), "KEY"); err != nil || len(got) != 1 || got[0].Hash != "aa" {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	for name, h := range map[string]http.HandlerFunc{
+		"item not found": jsonReply(404, `{"success":true,"error":"ITEM_NOT_FOUND","data":null}`),
+		"null":           jsonReply(200, `{"success":true,"data":null}`),
+		"empty list":     jsonReply(200, `{"success":true,"data":[]}`),
+	} {
+		got, err := newSrv(t, h).ListAll(context.Background(), "KEY")
+		if err != nil || len(got) != 0 {
+			t.Errorf("%s: got %+v, %v", name, got, err)
+		}
+	}
+	// Unlike ListTorrents, an odd answer is an error: read as an empty list,
+	// every torrent would look gone.
+	for name, h := range map[string]http.HandlerFunc{
+		"object":      jsonReply(200, `{"success":true,"data":{"odd":1}}`),
+		"string":      jsonReply(200, `{"success":true,"data":"x"}`),
+		"bad element": jsonReply(200, `{"success":true,"data":[{"id":"x"}]}`),
+		"api error":   jsonReply(500, `{"success":false,"error":"X","detail":"y"}`),
+	} {
+		if _, err := newSrv(t, h).ListAll(context.Background(), "KEY"); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+}
+
 func TestCreateTorrentMultipart(t *testing.T) {
 	c := newSrv(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "POST" || r.URL.Path != "/v1/api/torrents/createtorrent" || r.Header.Get("Authorization") != "Bearer KEY" {
@@ -312,22 +359,256 @@ func TestCreateTorrentMultipart(t *testing.T) {
 		}
 		_, _ = w.Write([]byte(`{"success":true,"data":{"torrent_id":5,"hash":"ABC"}}`))
 	})
-	id, hash, err := c.CreateTorrent(context.Background(), "KEY", []byte("torrent"), "The.Movie")
-	if err != nil || id != 5 || hash != "abc" {
-		t.Fatalf("got %d %q %v", id, hash, err)
+	got, err := c.CreateTorrent(context.Background(), "KEY", []byte("torrent"), "The.Movie")
+	if err != nil || got != (Created{TorrentID: 5, Hash: "abc"}) {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+}
+
+func TestCreateTorrentQueued(t *testing.T) {
+	for name, tc := range map[string]struct {
+		data string
+		want Created
+	}{
+		"queued id":            {`{"queued_id":77,"hash":"ABC"}`, Created{QueuedID: 77, Hash: "abc"}},
+		"null torrent id":      {`{"torrent_id":null,"queued_id":77,"hash":"ABC"}`, Created{QueuedID: 77, Hash: "abc"}},
+		"zero torrent id":      {`{"torrent_id":0,"queued_id":77,"hash":"ABC"}`, Created{QueuedID: 77, Hash: "abc"}},
+		"no id at all":         {`{"hash":"ABC","auth_id":"x"}`, Created{Hash: "abc"}},
+		"ids that are not ids": {`{"torrent_id":-1,"queued_id":-1,"hash":"ABC"}`, Created{Hash: "abc"}},
+		"active wins":          {`{"torrent_id":5,"queued_id":77,"hash":"ABC"}`, Created{TorrentID: 5, Hash: "abc"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := newSrv(t, jsonReply(200, `{"success":true,"data":`+tc.data+`}`))
+			got, err := c.CreateTorrent(context.Background(), "KEY", []byte("t"), "n")
+			if err != nil || got != tc.want {
+				t.Fatalf("got %+v, %v; want %+v", got, err, tc.want)
+			}
+		})
 	}
 }
 
 func TestCreateTorrentFailures(t *testing.T) {
 	c := newSrv(t, jsonReply(400, `{"success":false,"error":"ACTIVE_LIMIT","detail":"Too many active downloads."}`))
-	_, _, err := c.CreateTorrent(context.Background(), "KEY", []byte("t"), "n")
+	_, err := c.CreateTorrent(context.Background(), "KEY", []byte("t"), "n")
 	if m := msgOf(t, err); m != `TorBox failed to add torrent "n": ACTIVE_LIMIT: Too many active downloads.` {
 		t.Fatalf("msg %q", m)
 	}
 	c = newSrv(t, jsonReply(200, `{"success":true,"data":null}`))
-	_, _, err = c.CreateTorrent(context.Background(), "KEY", []byte("t"), "n")
+	_, err = c.CreateTorrent(context.Background(), "KEY", []byte("t"), "n")
 	if m := msgOf(t, err); m != `TorBox failed to add torrent "n"` {
 		t.Fatalf("msg %q", m)
+	}
+}
+
+// Only TorBox's own refusal proves that nothing was added. A gateway answers
+// without a code, and a 5xx can come after the work was done.
+func TestRefused(t *testing.T) {
+	for name, tc := range map[string]struct {
+		status  int
+		body    string
+		refused bool
+	}{
+		"refusal":           {400, `{"success":false,"error":"ACTIVE_LIMIT","detail":"no"}`, true},
+		"refusal in a 200":  {200, `{"success":false,"error":"DIFF_ISSUE","detail":"no"}`, true},
+		"server error":      {500, `{"success":false,"error":"DATABASE_ERROR","detail":"no"}`, false},
+		"gateway page":      {504, `<html>gateway time-out</html>`, false},
+		"refusal, no code":  {403, `<html>forbidden</html>`, false},
+		"page in a 200":     {200, `<html>welcome</html>`, false},
+		"accepted, no data": {200, `{"success":true,"data":null}`, false},
+	} {
+		_, err := newSrv(t, jsonReply(tc.status, tc.body)).CreateTorrent(context.Background(), "KEY", []byte("t"), "n")
+		if err == nil {
+			t.Fatalf("%s: no error", name)
+		}
+		if got := Refused(err); got != tc.refused {
+			t.Errorf("%s: Refused = %v, want %v", name, got, tc.refused)
+		}
+	}
+	srv := httptest.NewServer(http.NotFoundHandler())
+	dead := &Client{BaseURL: srv.URL}
+	srv.Close()
+	if _, err := dead.CreateTorrent(context.Background(), "KEY", []byte("t"), "n"); err == nil || Refused(err) {
+		t.Errorf("no answer: err = %v, refused %v", err, Refused(err))
+	}
+}
+
+func TestIsDuplicate(t *testing.T) {
+	for name, tc := range map[string]struct {
+		code, detail string
+		want         bool
+	}{
+		"queued already": {"DIFF_ISSUE", "Download already queued.", true},
+		"active already": {"DUPLICATE_ITEM", "You have this.", true},
+		"exists":         {"DIFF_ISSUE", "This torrent already exists.", true},
+		"queue is full":  {"DIFF_ISSUE", "You have reached the maximum queued downloads limit of 1000.", false},
+		"slots are full": {"ACTIVE_LIMIT", "no", false},
+	} {
+		_, err := newSrv(t, jsonReply(400, `{"success":false,"error":"`+tc.code+`","detail":"`+tc.detail+`"}`)).
+			CreateTorrent(context.Background(), "KEY", []byte("t"), "We.Exist.Duplicate")
+		if err == nil || IsDuplicate(err) != tc.want {
+			t.Errorf("%s: err = %v, IsDuplicate %v, want %v", name, err, IsDuplicate(err), tc.want)
+		}
+	}
+}
+
+func TestListAllReadsTheTimes(t *testing.T) {
+	created := time.Date(2026, 3, 8, 21, 21, 28, 0, time.UTC)
+	for name, tc := range map[string]struct {
+		fields     string
+		at         time.Time
+		unreadable bool
+	}{
+		"created only":       {`"created_at":"2026-03-08T21:21:28Z","cached_at":null`, created, false},
+		"cached later":       {`"created_at":"2026-03-08T21:21:28Z","cached_at":"2026-04-07T21:21:41.5+00:00"`, time.Date(2026, 4, 7, 21, 21, 41, 5e8, time.UTC), false},
+		"cached earlier":     {`"created_at":"2026-03-08T21:21:28","cached_at":"2026-03-01T10:00:00Z"`, created, false},
+		"neither":            {`"x":1`, time.Time{}, false},
+		"created unreadable": {`"created_at":"soon"`, time.Time{}, true},
+		"cached unreadable":  {`"created_at":"2026-03-08T21:21:28Z","cached_at":5`, created, true},
+		"empty":              {`"created_at":""`, time.Time{}, true},
+	} {
+		got, err := newSrv(t, jsonReply(200, `{"success":true,"data":[{"id":1,"hash":"A",`+tc.fields+`}]}`)).ListAll(context.Background(), "KEY")
+		if err != nil || len(got) != 1 {
+			t.Fatalf("%s: got %+v, %v", name, got, err)
+		}
+		wantCreated := time.Time{}
+		if strings.Contains(tc.fields, "created_at\":\"2026") {
+			wantCreated = created
+		}
+		if !got[0].CreatedAt.Equal(wantCreated) {
+			t.Errorf("%s: created %v, want %v", name, got[0].CreatedAt, wantCreated)
+		}
+		if !got[0].AddedAt.Equal(tc.at) || got[0].AddedUnreadable != tc.unreadable {
+			t.Errorf("%s: got %v, unreadable %v", name, got[0].AddedAt, got[0].AddedUnreadable)
+		}
+	}
+}
+
+func TestListQueued(t *testing.T) {
+	c := newSrv(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || r.URL.Path != "/v1/api/queued/getqueued" || r.URL.RawQuery != "bypass_cache=true&type=torrent" ||
+			r.Header.Get("Authorization") != "Bearer KEY" {
+			t.Errorf("bad request %s %s", r.Method, r.URL)
+		}
+		_, _ = w.Write([]byte(`{"success":true,"data":[` +
+			`{"id":7,"hash":"ABC","name":"a","created_at":"2026-12-30T10:00:00Z","type":"torrent"},` +
+			`{"id":8,"hash":"def","name":"b","created_at":"2026-12-30T10:00:00.5"},` +
+			`{"id":9,"hash":"ghi","name":"c","created_at":null},` +
+			`{"id":0,"hash":"jkl","name":"no id"}]}`))
+	})
+	got, err := c.ListQueued(context.Background(), "KEY")
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 12, 30, 10, 0, 0, 0, time.UTC)
+	want := []Queued{
+		{ID: 7, Hash: "abc", Name: "a", CreatedAt: at},
+		{ID: 8, Hash: "def", Name: "b", CreatedAt: at.Add(500 * time.Millisecond)},
+		{ID: 9, Hash: "ghi", Name: "c"},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %+v", got)
+	}
+	for i := range want {
+		if got[i].ID != want[i].ID || got[i].Hash != want[i].Hash || got[i].Name != want[i].Name || !got[i].CreatedAt.Equal(want[i].CreatedAt) {
+			t.Errorf("entry %d = %+v, want %+v", i, got[i], want[i])
+		}
+	}
+}
+
+func TestListQueuedEmptyAndErrors(t *testing.T) {
+	for name, h := range map[string]http.HandlerFunc{
+		"empty":     jsonReply(200, `{"success":true,"data":[]}`),
+		"null":      jsonReply(200, `{"success":true,"data":null}`),
+		"not found": jsonReply(404, `{"success":false,"error":"ITEM_NOT_FOUND"}`),
+	} {
+		if got, err := newSrv(t, h).ListQueued(context.Background(), "KEY"); err != nil || len(got) != 0 {
+			t.Errorf("%s: got %+v, %v", name, got, err)
+		}
+	}
+	_, err := newSrv(t, jsonReply(500, `{"success":false,"error":"X","detail":"y"}`)).ListQueued(context.Background(), "KEY")
+	if m := msgOf(t, err); m != "TorBox failed to list queued torrents: X: y" {
+		t.Errorf("msg %q", m)
+	}
+	// Not "empty": the caller would take the torrent for missing.
+	_, err = newSrv(t, jsonReply(200, `{"success":true,"data":{"odd":1}}`)).ListQueued(context.Background(), "KEY")
+	if m := msgOf(t, err); m != "TorBox failed to list queued torrents" {
+		t.Errorf("msg %q", m)
+	}
+}
+
+// controls are the calls that change the account.
+var controls = map[string]struct {
+	call               func(c *Client, id int64) error
+	path, body, action string
+}{
+	"start queued": {
+		func(c *Client, id int64) error {
+			return c.ControlQueued(context.Background(), "SECRETKEY", id, QueueStart)
+		},
+		"/v1/api/queued/controlqueued", `{"queued_id":7,"operation":"start"}`, "start queued torrent 7",
+	},
+	"delete queued": {
+		func(c *Client, id int64) error {
+			return c.ControlQueued(context.Background(), "SECRETKEY", id, QueueDelete)
+		},
+		"/v1/api/queued/controlqueued", `{"queued_id":7,"operation":"delete"}`, "delete queued torrent 7",
+	},
+	"stop seeding": {
+		func(c *Client, id int64) error { return c.StopSeeding(context.Background(), "SECRETKEY", id) },
+		"/v1/api/torrents/controltorrent", `{"torrent_id":7,"operation":"stop_seeding"}`, "stop seeding torrent 7",
+	},
+	"delete torrent": {
+		func(c *Client, id int64) error { return c.DeleteTorrent(context.Background(), "SECRETKEY", id) },
+		"/v1/api/torrents/controltorrent", `{"torrent_id":7,"operation":"delete"}`, "delete torrent 7",
+	},
+}
+
+func TestControls(t *testing.T) {
+	for name, tc := range controls {
+		t.Run(name, func(t *testing.T) {
+			var calls int
+			c := newSrv(t, func(w http.ResponseWriter, r *http.Request) {
+				calls++
+				b, _ := io.ReadAll(r.Body)
+				if r.Method != "POST" || r.URL.Path != tc.path || r.URL.RawQuery != "" || string(b) != tc.body ||
+					r.Header.Get("Content-Type") != "application/json" || r.Header.Get("Authorization") != "Bearer SECRETKEY" {
+					t.Errorf("bad request %s %s %q", r.Method, r.URL, b)
+				}
+				_, _ = w.Write([]byte(`{"success":true,"detail":"ok","data":null}`))
+			})
+			if err := tc.call(c, 7); err != nil || calls != 1 {
+				t.Fatalf("err %v, %d calls", err, calls)
+			}
+
+			c = newSrv(t, jsonReply(400, `{"success":false,"error":"X","detail":"y"}`))
+			err := tc.call(c, 7)
+			if m := msgOf(t, err); m != "TorBox failed to "+tc.action+": X: y" {
+				t.Fatalf("msg %q", m)
+			}
+
+			srv := httptest.NewServer(http.NotFoundHandler())
+			dead := &Client{BaseURL: srv.URL}
+			srv.Close()
+			err = tc.call(dead, 7)
+			if m := msgOf(t, err); m != "TorBox request failed while trying to "+tc.action || strings.Contains(fmt.Sprintf("%+v", err), "SECRETKEY") {
+				t.Fatalf("msg %q", m)
+			}
+		})
+	}
+}
+
+// A 0 is an id the addon does not know: it must never reach TorBox.
+func TestControlsRefuseBadInput(t *testing.T) {
+	c := newSrv(t, func(_ http.ResponseWriter, r *http.Request) { t.Errorf("request sent: %s", r.URL) })
+	for name, tc := range controls {
+		for _, id := range []int64{0, -1} {
+			if tc.call(c, id) == nil {
+				t.Errorf("%s accepted id %d", name, id)
+			}
+		}
+	}
+	if c.ControlQueued(context.Background(), "KEY", 7, QueueOp("pause")) == nil {
+		t.Error("an unknown operation was accepted")
 	}
 }
 

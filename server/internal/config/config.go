@@ -29,6 +29,56 @@ type Config struct {
 	DownloadTarget         string  `json:"downloadTarget"`
 	LocalURL               string  `json:"localUrl"`
 	HasTorboxAPIKey        bool    `json:"hasTorboxApiKey"`
+	// TorboxCleanup tunes the cleanup of the TorBox account. It applies when
+	// the target is TorBox and DeleteAfterHitnrun is on.
+	TorboxCleanup TorboxCleanup `json:"torboxCleanup"`
+}
+
+// TorboxCleanup are the periods of the TorBox cleanup. The 24 hour minimum
+// age and "nCore lists the torrent as done" are not settings: they protect
+// against a hit and run.
+type TorboxCleanup struct {
+	// FilmKeepHours: a film past its hit'n'run is deleted once nobody
+	// requested it for this long.
+	FilmKeepHours int `json:"filmKeepHours"`
+	// SeriesKeepDays: a series past its hit'n'run is deleted once nobody
+	// requested any episode for this long.
+	SeriesKeepDays int `json:"seriesKeepDays"`
+	// QueueKeepHours: a queued torrent nobody requested for this long is
+	// removed from the queue.
+	QueueKeepHours int `json:"queueKeepHours"`
+	// StopSeedingSeries stops seeding a series past its hit'n'run, which
+	// frees its TorBox slot and keeps its files.
+	StopSeedingSeries bool `json:"stopSeedingSeries"`
+}
+
+// Limits of the TorboxCleanup periods.
+const (
+	// MinFilmKeepHours is longer than a film with its breaks: the addon only
+	// sees when a film starts, not that it is still playing.
+	MinFilmKeepHours           = 6
+	MinKeepHours, MaxKeepHours = 1, 720
+	MinKeepDays, MaxKeepDays   = 1, 365
+)
+
+// DefaultTorboxCleanup is what the database holds until it is changed.
+var DefaultTorboxCleanup = TorboxCleanup{FilmKeepHours: 12, SeriesKeepDays: 14, QueueKeepHours: 24, StopSeedingSeries: true}
+
+// Validate checks the periods against their ranges.
+func (c TorboxCleanup) Validate() error {
+	for _, f := range []struct {
+		name      string
+		v, lo, hi int
+	}{
+		{"filmKeepHours", c.FilmKeepHours, MinFilmKeepHours, MaxKeepHours},
+		{"seriesKeepDays", c.SeriesKeepDays, MinKeepDays, MaxKeepDays},
+		{"queueKeepHours", c.QueueKeepHours, MinKeepHours, MaxKeepHours},
+	} {
+		if f.v < f.lo || f.v > f.hi {
+			return bad("Invalid TorBox cleanup setting torboxCleanup.%s: it must be a whole number from %d to %d.", f.name, f.lo, f.hi)
+		}
+	}
+	return nil
 }
 
 // LocalURL builds the local HTTPS URL for an IP, e.g.
@@ -53,6 +103,8 @@ type UpdateRequest struct {
 	DownloadTarget     string             `json:"downloadTarget"`
 	// TorboxAPIKey is trimmed by Validate. Empty means "no new key".
 	TorboxAPIKey string `json:"torboxApiKey"`
+	// TorboxCleanup is required, with every field, like the other settings.
+	TorboxCleanup TorboxCleanup `json:"torboxCleanup"`
 }
 
 type SetupRequest struct {
@@ -84,7 +136,7 @@ func (r *UpdateRequest) Validate() error {
 	if r.DownloadTarget != TargetLocal && r.DownloadTarget != TargetTorbox {
 		return bad("Invalid download target")
 	}
-	return nil
+	return r.TorboxCleanup.Validate()
 }
 
 // Validate checks the config fields, then the admin user. A TorBox target
